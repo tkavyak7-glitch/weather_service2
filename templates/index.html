@@ -1,0 +1,1529 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WeatherMate</title>
+<style>
+  :root { --bg:#e8eef6; --panel:#fff; --text:#16233a; --muted:#6b7785; --accent:#16233a;
+          --bot:#eaf1fb; --user:#2f80ed; --line:rgba(128,128,128,.25); --chip:#f1f5fa; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#0e141b; --panel:#17202a; --text:#e6edf4; --muted:#8a96a3; --accent:#4c9aff;
+            --bot:#223041; --user:#2f80ed; --line:rgba(128,128,128,.3); --chip:#202c39; }
+  }
+  * { box-sizing:border-box; }
+  html, body { height:100%; }
+  body { margin:0; font-family:system-ui,"Segoe UI",sans-serif; background:var(--bg); color:var(--text); }
+  .layout { height:100%; display:grid; grid-template-columns: minmax(0,1.5fr) minmax(320px,1fr); gap:16px; padding:16px; }
+  .panel { background:var(--panel); border-radius:18px; display:flex; flex-direction:column; min-height:0; overflow:hidden; }
+
+  /* ---------- dashboard ---------- */
+  .dash { padding:18px; overflow-y:auto; }
+  .topbar { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-bottom:14px; }
+  .topbar h1 { font-size:22px; margin:0 auto 0 0; }
+  .topbar input { flex:1 1 160px; min-width:0; padding:10px 14px; border-radius:12px; border:1px solid var(--line);
+                  background:var(--bg); color:var(--text); font-size:14px; }
+  .btn { padding:10px 14px; border-radius:12px; border:1px solid var(--line); background:var(--panel); color:var(--text); cursor:pointer; font-size:14px; }
+  .btn.dark { background:#16233a; color:#fff; border-color:#16233a; }
+  .unit { display:flex; border-radius:12px; overflow:hidden; border:1px solid var(--line); }
+  .unit button { border:none; padding:10px 12px; background:var(--panel); color:var(--text); cursor:pointer; font-size:14px; }
+  .unit button.on { background:#16233a; color:#fff; }
+
+  .hero { position:relative; border-radius:18px; padding:24px; color:#fff; overflow:hidden; min-height:220px;
+          background:linear-gradient(135deg,#5b6b8a,#7587a3); background-size:cover; background-position:center;
+          box-shadow:0 12px 28px rgba(0,0,0,.22); transition:background-image .4s ease; }
+  .hero::before { content:""; position:absolute; inset:0;
+                  background:linear-gradient(135deg, rgba(10,18,34,.58) 0%, rgba(10,18,34,.28) 55%, rgba(10,18,34,.42) 100%);
+                  pointer-events:none; }
+  .hero > * { position:relative; z-index:1; text-shadow:0 2px 10px rgba(0,0,0,.45); }
+  .hero.sunny { background-color:#c2620e; }
+  .hero.rainy { background-color:#2f4a66; }
+  .hero.night { background-color:#141c3d; }
+  .hero .place { font-size:22px; font-weight:700; margin:0; }
+  .hero .time { opacity:.9; margin:2px 0 8px; }
+  .hero .main { display:flex; align-items:center; gap:14px; }
+  .hero .icon { font-size:64px; line-height:1; }
+  .hero .temp { font-size:84px; font-weight:800; line-height:1; }
+  .hero .desc { font-size:20px; font-weight:600; margin-top:6px; }
+  .hero .hl { opacity:.9; }
+  .stats { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin-top:14px; }
+  .stat { background:var(--chip); border-radius:14px; padding:12px; text-align:center; }
+  .stat b { display:block; font-size:18px; }
+  .stat span { color:var(--muted); font-size:12px; }
+  h2 { font-size:16px; margin:18px 0 8px; }
+  .days { display:grid; grid-template-columns:repeat(auto-fill,minmax(104px,1fr)); gap:8px; }
+  .day { background:var(--chip); border-radius:14px; padding:10px 6px; text-align:center; font-size:13px; }
+  .day .d { font-weight:600; }
+  .day .i { font-size:26px; margin:4px 0; }
+  .day .c { font-weight:600; font-size:12.5px; margin-bottom:2px; }
+  .day .r { color:var(--muted); font-size:12px; margin-top:2px; }
+  .status { padding:30px; text-align:center; color:var(--muted); }
+
+  /* ---------- chat ---------- */
+  .chat-head { padding:14px 16px; border-bottom:1px solid var(--line); display:flex; justify-content:space-between; align-items:center; }
+  .chat-head h2 { margin:0; font-size:17px; }
+  #chat { flex:1; min-height:0; overflow-y:auto; padding:14px; display:flex; flex-direction:column; gap:10px; }
+  .msg { max-width:88%; padding:10px 14px; border-radius:16px; line-height:1.45; white-space:pre-wrap; word-wrap:break-word; font-size:14.5px; }
+  .bot { background:var(--bot); align-self:flex-start; border-bottom-left-radius:4px; }
+  .user { background:var(--user); color:#fff; align-self:flex-end; border-bottom-right-radius:4px; }
+  .typing { color:var(--muted); font-style:italic; }
+  .chips { padding:0 14px 8px; display:flex; gap:6px; flex-wrap:wrap; }
+  .chips button { border:1px solid var(--accent); color:var(--accent); background:none; border-radius:999px; padding:5px 11px; cursor:pointer; font-size:12.5px; }
+  form { display:flex; gap:8px; padding:12px 14px; border-top:1px solid var(--line); }
+  form input { flex:1; min-width:0; padding:11px 14px; border-radius:999px; border:1px solid var(--line); background:var(--bg); color:var(--text); font-size:14.5px; }
+  form button { background:var(--user); color:#fff; border:none; border-radius:999px; padding:0 18px; cursor:pointer; font-size:14.5px; }
+  form button:disabled { opacity:.5; cursor:default; }
+
+  .rt { display:flex; align-items:center; gap:10px; }
+  .vtoggle { font-size:13px; color:var(--muted); cursor:pointer; user-select:none; }
+  form button#mic { background:var(--chip); color:var(--text); border:1px solid var(--line); width:46px; padding:0; font-size:20px; }
+  form button#mic.on { background:#e5484d; color:#fff; animation:pulse 1s infinite; }
+  @keyframes pulse { 50% { opacity:.6; } }
+  .voice-bar { display:none; padding:6px 14px; font-size:12.5px; color:var(--text); background:rgba(229,72,77,.14); border-top:1px solid var(--line); }
+  .voice-bar.on { display:block; }
+  .voice-bar.speaking { background:rgba(47,128,237,.16); }
+  .spk { border:none; background:none; cursor:pointer; font-size:15px; margin-left:6px; padding:0; vertical-align:middle; }
+
+  @media (max-width: 860px) {
+    html, body { height:auto; }
+    .layout { grid-template-columns:1fr; height:auto; }
+    .chat { height:80vh; }
+    .hero .temp { font-size:64px; }
+  }
+
+  /* ---------- phone ---------- */
+  .chat-head, .rt { flex-wrap:wrap; gap:8px; }
+  @media (max-width: 600px) {
+    .layout { padding:8px; gap:8px; }
+    .dash { padding:12px; }
+    .topbar h1 { flex:1 0 100%; }
+    .topbar input { flex-basis:100%; }
+    .chat { height:85vh; height:85dvh; }
+    .msg { max-width:94%; }
+    .hero { padding:16px; }
+    .hero .temp { font-size:54px; }
+    .stats { gap:6px; }
+    .days { grid-template-columns:repeat(3,minmax(0,1fr)); }
+    input, select, form input { font-size:16px; }   /* stops iPhone zooming in */
+    .btn, .unit button, .chips button { min-height:42px; }
+    form { gap:6px; padding:10px; }
+  }
+</style>
+</head>
+<body>
+<div class="layout">
+
+  <!-- ============ LEFT: weather dashboard ============ -->
+  <section class="panel dash" id="dash">
+    <div class="topbar">
+      <h1>WeatherMate 🤝</h1>
+      <div class="search-wrap">
+        <input id="city" placeholder="Search village, mandal, or city..." maxlength="100" autocomplete="off">
+        <div class="suggest-box" id="citySuggest" hidden></div>
+      </div>
+      <button class="btn dark" id="searchBtn" type="button">Search</button>
+      <button class="btn" id="locBtn" type="button">My location</button>
+      <div class="unit">
+        <button id="uC" class="on" type="button">°C</button>
+        <button id="uF" type="button">°F</button>
+      </div>
+    </div>
+    <div id="dashBody"><div class="status">Finding the weather at your location…</div></div>
+  </section>
+
+  <!-- ============ RIGHT: chatbot ============ -->
+  <section class="panel chat">
+    <div class="chat-head">
+      <h2>🌤️ Weather Chatbot</h2>
+      <div class="rt"><select class="btn" id="lang" aria-label="Mic and reply language">
+        <option value="auto" selected>Auto (Any Language)</option>
+        <option value="en">English</option>
+        <option value="te">తెలుగు (Telugu)</option>
+        <option value="hi">हिन्दी (Hindi)</option>
+        <option value="ta">தமிழ் (Tamil)</option>
+        <option value="kn">ಕನ್ನಡ (Kannada)</option>
+        <option value="ml">മലയാളം (Malayalam)</option>
+        <option value="bn">বাংলা (Bengali)</option>
+        <option value="mr">मराठी (Marathi)</option>
+        <option value="gu">ગુજરાતી (Gujarati)</option>
+        <option value="pa">ਪੰਜਾਬੀ (Punjabi)</option>
+        <option value="ur">اردو (Urdu)</option>
+        <option value="es">Español (Spanish)</option>
+        <option value="fr">Français (French)</option>
+        <option value="de">Deutsch (German)</option>
+        <option value="pt">Português (Portuguese)</option>
+        <option value="it">Italiano (Italian)</option>
+        <option value="ru">Русский (Russian)</option>
+        <option value="ar">العربية (Arabic)</option>
+        <option value="ja">日本語 (Japanese)</option>
+        <option value="ko">한국어 (Korean)</option>
+        <option value="zh">中文 (Chinese)</option>
+      </select><label class="vtoggle" hidden><input type="checkbox" id="voiceOn" checked> 🔊 Voice replies</label>
+        <button class="btn" id="reset" type="button">New chat</button></div>
+    </div>
+    <div id="chat"></div>
+    <div class="chips">
+      <button type="button">Will it rain today?</button>
+      <button type="button">What should I wear tomorrow?</button>
+      <button type="button">7 day forecast</button>
+      <button type="button">help</button>
+    </div>
+    <div id="voiceBar" class="voice-bar" aria-live="polite"></div>
+    <form id="form" autocomplete="off">
+      <button id="mic" type="button" title="Tap and speak">🎤</button>
+      <input id="input" placeholder="Type or tap 🎤 and speak…" maxlength="300">
+      <button id="send" type="submit">Send</button>
+    </form>
+  </section>
+
+</div>
+
+<script>
+/* ======================= helpers ======================= */
+const $ = id => document.getElementById(id);
+let unit = "C";            // dashboard unit
+let current = null;        // last dashboard data
+const toU = c => c == null ? "–" : (unit === "C" ? Math.round(c) : Math.round(c * 9 / 5 + 32));
+const ICONS = {0:"☀️",1:"🌤️",2:"⛅",3:"☁️",45:"🌫️",48:"🌫️",51:"🌦️",53:"🌦️",55:"🌧️",56:"🌧️",57:"🌧️",
+  61:"🌧️",63:"🌧️",65:"🌧️",66:"🌧️",67:"🌧️",71:"🌨️",73:"🌨️",75:"❄️",77:"🌨️",80:"🌦️",81:"🌧️",82:"⛈️",
+  85:"🌨️",86:"❄️",95:"⛈️",96:"⛈️",99:"⛈️"};
+const icon = code => ICONS[code] || "🌡️";
+const LABELS = {0:"Sunny",1:"Mostly sunny",2:"Partly cloudy",3:"Cloudy",45:"Foggy",48:"Foggy",
+  51:"Light drizzle",53:"Drizzle",55:"Heavy drizzle",56:"Icy drizzle",57:"Icy drizzle",
+  61:"Light rain",63:"Rainy",65:"Heavy rain",66:"Icy rain",67:"Icy rain",
+  71:"Light snow",73:"Snowy",75:"Heavy snow",77:"Snow",80:"Light showers",81:"Rain showers",82:"Heavy showers",
+  85:"Snow showers",86:"Heavy snow showers",95:"Thunderstorm",96:"Thunderstorm & hail",99:"Thunderstorm & hail"};
+const label = (code, fallback) => LABELS[code] || fallback || "Unknown";
+// after sunset (same hours as the night background) don't say "sunny"
+const hourOf = t => t && t.includes("T") ? Number(t.split("T")[1].slice(0, 2)) : 12;
+const isNight = h => h >= 19 || h < 6;
+const NIGHT_LABELS = {0:"Clear night",1:"Mostly clear",2:"Partly cloudy"};
+const skyLabel = (code, fallback, h) => (isNight(h) && NIGHT_LABELS[code]) || label(code, fallback);
+const skyIcon = (code, h) => isNight(h) && code <= 2 ? "🌙" : icon(code);
+function rainText(pop) {                       // short text for forecast cards
+  if (pop == null) return "";
+  if (pop < 20) return "No rain";
+  if (pop < 40) return `Slight chance (${pop}%)`;
+  if (pop < 70) return `Rain likely (${pop}%)`;
+  return `Rain expected (${pop}%)`;
+}
+function rainSentence(pop) {                   // plain sentence for the big card
+  if (pop == null) return "";
+  if (pop < 20) return "No rain expected today.";
+  if (pop < 40) return "A small chance of rain today.";
+  if (pop < 70) return "Rain is possible today, so keep an umbrella.";
+  return "Rain is very likely today. Take an umbrella!";
+}
+const DAYS = ["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"];
+
+function localTime(iso) {              // "2026-12-13T10:30" is already the place's local time
+  if (!iso || !iso.includes("T")) return iso || "";
+  const [d, t] = iso.split("T"); const [y, m, dd] = d.split("-").map(Number);
+  let [h, mi] = t.split(":").map(Number);
+  if (Number.isNaN(h) || Number.isNaN(mi)) return iso;
+  const ap = h >= 12 ? "PM" : "AM"; h = h % 12 || 12;
+  return `${DAYS[new Date(y, m - 1, dd).getDay()]} ${h}:${String(mi).padStart(2, "0")} ${ap}`;
+}
+function liveTimeIso(w) {
+  if (w && typeof w.utc_offset_seconds === "number") {
+    const dt = new Date(Date.now() + w.utc_offset_seconds * 1000);
+    const pad = n => String(n).padStart(2, "0");
+    return `${dt.getUTCFullYear()}-${pad(dt.getUTCMonth() + 1)}-${pad(dt.getUTCDate())}T${pad(dt.getUTCHours())}:${pad(dt.getUTCMinutes())}`;
+  }
+  return w && w.time ? w.time : "";
+}
+setInterval(() => {
+  if (!current) return;
+  const timeEl = document.querySelector("#dashBody .hero .time");
+  if (!timeEl) return;
+  const iso = liveTimeIso(current);
+  if (iso) {
+    current.time = iso;
+    timeEl.textContent = localTime(iso);
+  }
+}, 10000);
+function dayName(iso, i) {
+  if (i === 0) return "Today"; if (i === 1) return "Tomorrow";
+  const [y, m, d] = iso.split("-").map(Number);
+  return DAYS[new Date(y, m - 1, d).getDay()].slice(0, 3);
+}
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls; if (text !== undefined) e.textContent = text;
+  return e;
+}
+
+/* ======================= dashboard ======================= */
+function weatherImage(code, hour) {
+  if (code >= 95) return "/static/weather/storm.jpg";
+  if ((code >= 71 && code <= 77) || code === 85 || code === 86) return "/static/weather/snow.jpg";
+  if (code >= 51) return "/static/weather/rainy.jpg";
+  if (code === 45 || code === 48) return "/static/weather/foggy.jpg";
+  if (hour >= 19 || hour < 6) return "/static/weather/night.jpg";
+  if (code === 3) return "/static/weather/cloudy.jpg";
+  if (code === 2) return "/static/weather/partly_cloudy.jpg";
+  return "/static/weather/sunny.jpg";
+}
+
+function renderDash() {
+  const body = $("dashBody"); body.innerHTML = "";
+  if (!current) return;
+  const w = current;
+
+  const hero = el("div", "hero");
+  const hour = w.time && w.time.includes("T") ? Number(w.time.split("T")[1].slice(0, 2)) : 12;   // local time of that place
+  if (w.code >= 51) hero.classList.add("rainy");                      // drizzle, rain, snow, storm
+  else if (hour >= 19 || hour < 6) hero.classList.add("night");
+  else if (w.code <= 2) hero.classList.add("sunny");
+  hero.style.backgroundImage = `url("${weatherImage(w.code, hour)}")`;
+  hero.appendChild(el("p", "place", w.place));
+  hero.appendChild(el("p", "time", localTime(liveTimeIso(w))));
+  const main = el("div", "main");
+  main.appendChild(el("div", "icon", skyIcon(w.code, hour)));
+  main.appendChild(el("div", "temp", w.temp == null ? "–" : toU(w.temp) + "°"));
+  hero.appendChild(main);
+  hero.appendChild(el("div", "desc", skyLabel(w.code, w.desc, hour)));
+  const hi = w.high == null ? "–" : toU(w.high) + "°";
+  const lo = w.low == null ? "–" : toU(w.low) + "°";
+  hero.appendChild(el("div", "hl", `High ${hi} · Low ${lo}`));
+  hero.appendChild(el("div", "hl", rainSentence(w.rain_chance)));
+  body.appendChild(hero);
+  const rb = el("button", "btn", "🔊 Read the weather aloud"); rb.type = "button";
+  rb.style.marginTop = "12px"; rb.onclick = () => speak(dashSummary(), "en-IN");
+  body.appendChild(rb);
+
+  const stats = el("div", "stats");
+  [[w.humidity == null ? "–" : w.humidity + "%", "Humidity"],
+   [w.wind == null ? "–" : Math.round(w.wind) + " km/h", "Wind"],
+   [w.rain_chance == null ? "–" : (w.rain_chance < 20 ? "None" : w.rain_chance + "%"), "Rain chance"]].forEach(([v, l]) => {
+    const s = el("div", "stat"); s.appendChild(el("b", "", v)); s.appendChild(el("span", "", l)); stats.appendChild(s);
+  });
+  body.appendChild(stats);
+
+  body.appendChild(el("h2", "", "7-day forecast"));
+  const days = el("div", "days");
+  w.daily.forEach((d, i) => {
+    const c = el("div", "day");
+    c.appendChild(el("div", "d", dayName(d.date, i)));
+    c.appendChild(el("div", "i", i === 0 ? skyIcon(d.code, hourOf(w.time)) : icon(d.code)));
+    c.appendChild(el("div", "c", i === 0 ? skyLabel(d.code, d.desc, hourOf(w.time)) : label(d.code, d.desc)));
+    const dmax = d.tmax == null ? "–" : toU(d.tmax) + "°";
+    const dmin = d.tmin == null ? "–" : toU(d.tmin) + "°";
+    c.appendChild(el("div", "", `${dmax} / ${dmin}`));
+    c.appendChild(el("div", "r", rainText(d.pop)));
+    days.appendChild(c);
+  });
+  body.appendChild(days);
+}
+
+function dashMessage(text) { $("dashBody").innerHTML = ""; $("dashBody").appendChild(el("div", "status", text)); }
+
+function networkErrorMessage() {
+  return navigator.onLine === false
+    ? "No internet connection. Please check your network and try again."
+    : "Unable to connect right now. Please check your internet connection and try again.";
+}
+
+async function loadDashboard(payload) {
+  dashMessage("Loading weather…");
+  try {
+    const res = await fetch("/api/weather", { method: "POST",
+      headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
+    const data = await res.json();
+    if (!res.ok) { dashMessage(data.error || "Could not load the weather."); return false; }
+    current = data; renderDash(); return true;
+  } catch (e) { dashMessage(networkErrorMessage()); return false; }
+}
+
+function useMyLocation(announce) {
+  if (!navigator.geolocation) {
+    if (!current) dashMessage("This browser can't share location. Search a city instead.");
+    return;
+  }
+  if (!current) dashMessage("Finding the weather at your location…");
+  navigator.geolocation.getCurrentPosition(async pos => {
+    const ok = await loadDashboard({ lat: pos.coords.latitude, lon: pos.coords.longitude });
+    if (ok && announce) addMessage(`I'm showing the weather for ${current.place} on the left. Ask me about rain, clothes, wind or other days!`, "bot");
+  }, () => {
+    if (!current) dashMessage("Location access is off. Search a city above, like 'Kothakota, Chittoor'.");
+  },
+  { timeout: 4000, enableHighAccuracy: false, maximumAge: 600000 });
+}
+
+$("searchBtn").onclick = () => { const c = $("city").value.trim(); if (c) loadDashboard({ city: c }); };
+$("city").addEventListener("keydown", e => { if (e.key === "Enter") $("searchBtn").click(); });
+$("locBtn").onclick = () => useMyLocation(false);
+$("uC").onclick = () => { unit = "C"; $("uC").classList.add("on"); $("uF").classList.remove("on"); renderDash(); };
+$("uF").onclick = () => { unit = "F"; $("uF").classList.add("on"); $("uC").classList.remove("on"); renderDash(); };
+
+/* ======================= chatbot ======================= */
+const chat = $("chat"), input = $("input"), send = $("send");
+
+function addMessage(text, who, langTag) {
+  const d = el("div", "msg " + who, text);        // textContent: safe from HTML injection
+  if (who === "bot") addSpeaker(d, text, langTag);
+  chat.appendChild(d); chat.scrollTop = chat.scrollHeight; return d;
+}
+function addSpeaker(div, text, langTag) {         // small 🔊 button to hear a message again
+  const b = el("button", "spk", "🔊"); b.type = "button"; b.title = "Listen";
+  b.onclick = () => speak(text, langTag); div.appendChild(b);
+}
+async function setBotText(div, text, autoSpeak, langTag) {
+  div.className = "msg bot"; div.textContent = text; addSpeaker(div, text, langTag);
+  if (autoSpeak) await speak(text, langTag);
+}
+
+let soundOn = false;          // the 🔊 / 🔇 button at the top of the chat
+// words in a typed message that ask for a spoken answer (add your own here)
+const ASKS_SPEECH = /\b(speak|say it|read (it|this|aloud|out)|aloud|out loud|in voice|bolo|bolkar)\b|बोलो|बोलकर|మాట్లాడు|పలుకు/i;
+const ONLY_SPEAK = /^\s*(please\s+)?(speak|say it|read it|read aloud|read it aloud|speak it)(\s+please)?\s*[.!]?\s*$/i;
+
+const VOICE_STOP_RE = /^(?:ok(?:ay)?\s+)?(?:please\s+)?(?:stop(?:\s+(?:it|listening|speaking|talking|now|mic))?|be\s+quiet|keep\s+quiet|quiet|pause|cancel|ruko|bas|aapu)(?:\s+please)?[.!?]*$/i;
+
+async function sendMessage(text, fromVoice = false, detectedLang = null) {
+  addMessage(text, "user");
+  if ((fromVoice || voiceChatActive) && VOICE_STOP_RE.test(text.trim())) {
+    voiceChatActive = false;
+    mic.classList.remove("on");
+    stopVoiceListening();
+    const calmReply = "Okay, I'll stay calm and quiet. Tell me whenever you need anything!";
+    addMessage(calmReply, "bot", "en-IN");
+    await speak(calmReply, "en-IN");
+    return;
+  }
+  if (ONLY_SPEAK.test(text)) {          // just "speak": read the last reply aloud
+    const replies = chat.querySelectorAll(".msg.bot:not(.typing)");
+    const last = replies[replies.length - 1];
+    if (last) { await speak(last.firstChild.textContent); return; }
+  }
+  const typing = addMessage("Checking…", "bot typing");
+  send.disabled = true;
+  try {
+    const selectedLang = detectedLang || $("lang").value;
+    const body = { message: text, lang: selectedLang };
+    if (current) {                       // questions like "tomorrow?" use the city on screen
+      body.location = { name: current.place.split(",")[0], latitude: current.latitude,
+                        longitude: current.longitude, full_name: current.place };
+    }
+    const res = await fetch("/api/chat", { method: "POST",
+      headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    const data = await res.json();
+    if (!res.ok || !data.reply) {
+      setBotText(typing, (data && data.error) || "Something went wrong. Please try again.", false);
+      return;
+    }
+    const replyLang = data.speech_lang || speechTag(data.lang || selectedLang);
+    // Mic questions are answered aloud; typed questions are answered in text
+    const shouldSpeak = fromVoice || soundOn || ASKS_SPEECH.test(text);   // speak only for mic questions, or if asked
+    await setBotText(typing, data.reply, shouldSpeak, replyLang);
+    // chat moved to another place -> update the dashboard too
+    const loc = data.location;
+    if (loc && (!current || loc.full_name !== current.place)) {
+      loadDashboard({ lat: loc.latitude, lon: loc.longitude, place: loc.full_name });
+    }
+  } catch (e) {
+    typing.className = "msg bot"; typing.textContent = networkErrorMessage();
+  } finally {
+    send.disabled = false; input.focus(); chat.scrollTop = chat.scrollHeight;
+    if (voiceChatActive) resumeVoiceChat();
+  }
+}
+
+$("form").addEventListener("submit", e => {
+  e.preventDefault(); const t = input.value.trim(); if (!t) return;
+  input.value = ""; sendMessage(t);
+});
+document.querySelectorAll(".chips button").forEach(b => b.onclick = () => sendMessage(b.textContent));
+$("reset").onclick = async () => {
+  await fetch("/api/reset", { method: "POST" });
+  chat.innerHTML = ""; addMessage("Hi! Ask me about the weather in any city or village.", "bot");
+};
+
+/* ======================= voice ======================= */
+const LANG_TAGS = {
+  en: "en-IN", te: "te-IN", hi: "hi-IN", ta: "ta-IN", kn: "kn-IN", ml: "ml-IN",
+  bn: "bn-IN", mr: "mr-IN", gu: "gu-IN", pa: "pa-IN", ur: "ur-PK",
+  es: "es-ES", fr: "fr-FR", de: "de-DE", pt: "pt-BR", it: "it-IT",
+  ru: "ru-RU", ar: "ar-SA", ja: "ja-JP", ko: "ko-KR", zh: "zh-CN",
+};
+function speechTag(lang) {
+  const raw = String(lang || "").trim().replace("_", "-");
+  if (!raw || raw.toLowerCase() === "auto") {
+    const sel = $("lang").value;
+    return (sel && sel !== "auto" && LANG_TAGS[sel]) ? LANG_TAGS[sel] : "en-IN";
+  }
+  if (raw.includes("-")) return raw;
+  const base = raw.slice(0, 2).toLowerCase();
+  return LANG_TAGS[base] || (base + "-" + base.toUpperCase());
+}
+function detectScriptTag(text) {
+  if (/[\u0C00-\u0C7F]/.test(text)) return "te-IN";
+  if (/[\u0B80-\u0BFF]/.test(text)) return "ta-IN";
+  if (/[\u0C80-\u0CFF]/.test(text)) return "kn-IN";
+  if (/[\u0D00-\u0D7F]/.test(text)) return "ml-IN";
+  if (/[\u0980-\u09FF]/.test(text)) return "bn-IN";
+  if (/[\u0A80-\u0AFF]/.test(text)) return "gu-IN";
+  if (/[\u0A00-\u0A7F]/.test(text)) return "pa-IN";
+  if (/[\u0900-\u097F]/.test(text)) return $("lang").value === "mr" ? "mr-IN" : "hi-IN";
+  if (/[\u0600-\u06FF]/.test(text)) return $("lang").value === "ur" ? "ur-PK" : "ar-SA";
+  if (/[\u0400-\u04FF]/.test(text)) return "ru-RU";
+  if (/[\uAC00-\uD7AF]/.test(text)) return "ko-KR";
+  if (/[\u3040-\u30FF]/.test(text)) return "ja-JP";
+  if (/[\u4E00-\u9FFF]/.test(text)) return "zh-CN";
+  return null;
+}
+
+const voiceBar = $("voiceBar");
+function setVoiceBar(msg, mode = "") {
+  if (!msg) {
+    voiceBar.textContent = "";
+    voiceBar.className = "voice-bar";
+    return;
+  }
+  voiceBar.textContent = msg;
+  voiceBar.className = "voice-bar on" + (mode ? " " + mode : "");
+}
+
+const synth = window.speechSynthesis;
+let cachedVoices = [];
+let currentAudio = null;
+let currentAudioUrl = null;
+let ttsRequestId = 0;
+
+function stopAllSpeech() {
+  ttsRequestId++;
+  if (currentAudio) {
+    try { currentAudio.pause(); currentAudio.currentTime = 0; } catch (_) {}
+    currentAudio = null;
+  }
+  if (currentAudioUrl) {
+    try { URL.revokeObjectURL(currentAudioUrl); } catch (_) {}
+    currentAudioUrl = null;
+  }
+  if (synth) synth.cancel();
+  setVoiceBar("");
+}
+
+function refreshVoices() {
+  if (!synth) return;
+  cachedVoices = synth.getVoices() || [];
+}
+if (synth) {
+  refreshVoices();
+  synth.onvoiceschanged = refreshVoices;
+}
+function pickVoice(tag) {
+  if (!cachedVoices.length) refreshVoices();
+  const target = (tag || "en-IN").toLowerCase();
+  const base = target.split("-")[0];
+  return (
+    cachedVoices.find(v => v.lang && v.lang.toLowerCase() === target) ||
+    cachedVoices.find(v => v.lang && v.lang.toLowerCase().startsWith(base + "-")) ||
+    cachedVoices.find(v => v.lang && v.lang.toLowerCase() === base) ||
+    null
+  );
+}
+function stripEmoji(t) {
+  return t.replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}]/gu, "")
+          .replace(/\s+/g, " ").trim();
+}
+function speakable(t) {                 // make English text pleasant to hear
+  return stripEmoji(t)
+          .replace(/°C/g, " degrees").replace(/°F/g, " degrees").replace(/°/g, " degrees")
+          .replace(/km\/h/g, " kilometres per hour").replace(/%/g, " percent")
+          .replace(/[•–]/g, " to ").replace(/\s+/g, " ").trim();
+}
+function speakWithBrowser(text, tag) {
+  if (!synth || !text) return Promise.resolve();
+  return new Promise(resolve => {
+    const base = tag.split("-")[0].toLowerCase();
+    const body = base === "en" ? speakable(text) : stripEmoji(text).replace(/[•]/g, ", ");
+    const u = new SpeechSynthesisUtterance(body);
+    u.lang = tag;
+    u.rate = 0.95; u.pitch = 1.1;
+    const v = pickVoice(tag);
+    if (v) u.voice = v;
+    const done = () => { setVoiceBar(""); resolve(); };
+    u.onstart = () => setVoiceBar(`🔊 Speaking (${tag})…`, "speaking");
+    u.onend = done;
+    u.onerror = done;
+    synth.speak(u);
+  });
+}
+async function speak(text, langHint) {
+  if (!text) return;
+  stopAllSpeech();
+  const myId = ttsRequestId;
+  const tag = speechTag(langHint || detectScriptTag(text) || $("lang").value);
+  const base = tag.split("-")[0].toLowerCase();
+
+  // Always prefer server-side gTTS MP3 so Telugu/Hindi/Tamil/Kannada/Malayalam/etc.
+  // speak in a REAL native voice even when Windows or the browser lacks that voice pack!
+  setVoiceBar(`🔊 Speaking (${tag})…`, "speaking");
+  try {
+    const res = await fetch("/api/tts", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text: stripEmoji(text), lang: base }),
+    });
+    if (myId !== ttsRequestId) return;
+    if (!res.ok) throw new Error("TTS HTTP " + res.status);
+    const blob = await res.blob();
+    if (myId !== ttsRequestId) return;
+    currentAudioUrl = URL.createObjectURL(blob);
+    currentAudio = new Audio(currentAudioUrl);
+    await new Promise(resolve => {
+      const done = () => { if (myId === ttsRequestId) stopAllSpeech(); resolve(); };
+      currentAudio.onended = done;
+      currentAudio.onerror = done;
+      currentAudio.play().catch(done);
+    });
+    return;
+  } catch (err) {
+    if (myId !== ttsRequestId) return;
+    // Fallback to browser TTS if server TTS fails or autoplay is blocked
+    await speakWithBrowser(text, tag);
+  }
+}
+function dashSummary() {
+  if (!current) return "";
+  const w = current, u = unit === "C" ? "degrees Celsius" : "degrees Fahrenheit";
+  let t = `Weather in ${w.place.split(",")[0]}. Right now it is ${toU(w.temp)} ${u} and ${skyLabel(w.code, w.desc, hourOf(w.time))}. ` +
+          `Today the high is ${toU(w.high)} and the low is ${toU(w.low)}. ${rainSentence(w.rain_chance)}`;
+  const d = w.daily[1];
+  if (d) t += ` Tomorrow will be ${label(d.code, d.desc)}, and ${rainText(d.pop).toLowerCase().replace(/\(.*\)/, "")}.`;
+  return t;
+}
+
+const mic = $("mic");
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+let rec = null, listening = false, voiceChatActive = false;
+let useServerStt = !SR;
+let recCtx = null, recStream = null, recProcessor = null, recSource = null, recChunks = [], recTimer = null, recordingWav = false;
+let vadSpoken = false, vadSilenceTimer = null;
+
+function stopVoiceListening() {
+  if (vadSilenceTimer) { clearTimeout(vadSilenceTimer); vadSilenceTimer = null; }
+  if (recTimer) { clearTimeout(recTimer); recTimer = null; }
+  if (recordingWav) stopServerRecording(true);
+  if (rec && listening) { try { rec.abort(); } catch (_) {} }
+  listening = false;
+  if (!voiceChatActive) mic.classList.remove("on");
+}
+
+function resumeVoiceChat() {
+  if (!voiceChatActive) return;
+  setTimeout(() => {
+    if (voiceChatActive && !listening && !recordingWav) startVoiceListening();
+  }, 250);
+}
+
+function startVoiceListening() {
+  if (useServerStt || !rec || $("lang").value === "auto") {
+    startServerRecording();
+    return;
+  }
+  stopAllSpeech();
+  rec.lang = speechTag($("lang").value);
+  try { rec.start(); } catch (err) { useServerStt = true; startServerRecording(); }
+}
+
+function encodeWav16k(floatChunks, inputRate) {
+  let total = 0;
+  for (const c of floatChunks) total += c.length;
+  const merged = new Float32Array(total);
+  let offset = 0;
+  for (const c of floatChunks) { merged.set(c, offset); offset += c.length; }
+
+  const targetRate = 16000;
+  const ratio = inputRate / targetRate;
+  const outLen = Math.max(1, Math.floor(merged.length / ratio));
+  const pcm = new Int16Array(outLen);
+  for (let i = 0; i < outLen; i++) {
+    const start = Math.floor(i * ratio);
+    const end = Math.min(merged.length, Math.floor((i + 1) * ratio));
+    let sum = 0, cnt = 0;
+    for (let j = start; j < end; j++) { sum += merged[j]; cnt++; }
+    const s = Math.max(-1, Math.min(1, cnt ? sum / cnt : merged[start] || 0));
+    pcm[i] = s < 0 ? s * 0x8000 : s * 0x7FFF;
+  }
+
+  const buf = new ArrayBuffer(44 + pcm.length * 2);
+  const v = new DataView(buf);
+  const ws = (o, s) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
+  ws(0, "RIFF"); v.setUint32(4, 36 + pcm.length * 2, true); ws(8, "WAVE");
+  ws(12, "fmt "); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, targetRate, true); v.setUint32(28, targetRate * 2, true);
+  v.setUint16(32, 2, true); v.setUint16(34, 16, true);
+  ws(36, "data"); v.setUint32(40, pcm.length * 2, true);
+  for (let i = 0; i < pcm.length; i++) v.setInt16(44 + i * 2, pcm[i], true);
+  return new Blob([buf], { type: "audio/wav" });
+}
+
+async function startServerRecording() {
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    voiceChatActive = false;
+    mic.classList.remove("on");
+    addMessage("This browser cannot access the microphone. Try opening http://127.0.0.1:5000 in Chrome or Edge.", "bot", "en-IN");
+    return;
+  }
+  stopAllSpeech();
+  try {
+    recStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+  } catch (err) {
+    voiceChatActive = false;
+    mic.classList.remove("on");
+    addMessage("The microphone is blocked. Allow microphone permission for this page and try again.", "bot", "en-IN");
+    return;
+  }
+  const AC = window.AudioContext || window.webkitAudioContext;
+  recCtx = new AC();
+  recSource = recCtx.createMediaStreamSource(recStream);
+  recProcessor = recCtx.createScriptProcessor(4096, 1, 1);
+  recChunks = [];
+  vadSpoken = false;
+  if (vadSilenceTimer) { clearTimeout(vadSilenceTimer); vadSilenceTimer = null; }
+  recProcessor.onaudioprocess = e => {
+    if (!recordingWav) return;
+    const ch = e.inputBuffer.getChannelData(0);
+    recChunks.push(new Float32Array(ch));
+    let sum = 0;
+    for (let i = 0; i < ch.length; i++) sum += ch[i] * ch[i];
+    const rms = Math.sqrt(sum / ch.length);
+    if (rms > 0.015) {
+      vadSpoken = true;
+      if (vadSilenceTimer) { clearTimeout(vadSilenceTimer); vadSilenceTimer = null; }
+    } else if (vadSpoken && !vadSilenceTimer) {
+      vadSilenceTimer = setTimeout(() => {
+        if (recordingWav) stopServerRecording(false);
+      }, 1100);
+    }
+  };
+  recSource.connect(recProcessor);
+  recProcessor.connect(recCtx.destination);
+  recordingWav = true;
+  mic.classList.add("on");
+  const labelText = $("lang").options[$("lang").selectedIndex].textContent;
+  setVoiceBar(`🎤 Listening in ${labelText}… speak anytime (say "stop" to pause).`);
+  recTimer = setTimeout(() => { if (recordingWav) stopServerRecording(false); }, 10000);
+}
+
+async function stopServerRecording(cancelled = false) {
+  if (!recordingWav) return;
+  recordingWav = false;
+  const hadSpeech = vadSpoken;
+  vadSpoken = false;
+  if (vadSilenceTimer) { clearTimeout(vadSilenceTimer); vadSilenceTimer = null; }
+  if (recTimer) { clearTimeout(recTimer); recTimer = null; }
+  if (!voiceChatActive) mic.classList.remove("on");
+  const sampleRate = recCtx ? recCtx.sampleRate : 44100;
+  const chunks = recChunks;
+  recChunks = [];
+  try { if (recProcessor) recProcessor.disconnect(); } catch (_) {}
+  try { if (recSource) recSource.disconnect(); } catch (_) {}
+  try { if (recStream) recStream.getTracks().forEach(t => t.stop()); } catch (_) {}
+  try { if (recCtx) await recCtx.close(); } catch (_) {}
+  recProcessor = recSource = recStream = recCtx = null;
+
+  if (cancelled || !chunks.length || (!hadSpeech && voiceChatActive)) {
+    setVoiceBar("");
+    if (!cancelled && voiceChatActive) resumeVoiceChat();
+    return;
+  }
+  const selLang = $("lang").value;
+  const isAuto = !selLang || selLang === "auto";
+  const langParam = isAuto ? "auto" : speechTag(selLang);
+  setVoiceBar(isAuto ? "⏳ Detecting your language…" : `⏳ Understanding your voice (${langParam})…`, "speaking");
+  const wavBlob = encodeWav16k(chunks, sampleRate);
+  const fd = new FormData();
+  fd.append("audio", wavBlob, "speech.wav");
+  fd.append("lang", langParam);
+  try {
+    const res = await fetch("/api/stt", { method: "POST", body: fd });
+    const data = await res.json();
+    setVoiceBar("");
+    if (!res.ok || !data.text) {
+      if (voiceChatActive) { resumeVoiceChat(); return; }
+      addMessage((data && data.error) || "I couldn't hear that. Tap 🎤 and try again.", "bot", "en-IN");
+      return;
+    }
+    sendMessage(data.text, true, data.detected_lang || (isAuto ? null : selLang));
+  } catch (err) {
+    setVoiceBar("");
+    if (voiceChatActive) { voiceChatActive = false; mic.classList.remove("on"); }
+    addMessage(networkErrorMessage(), "bot", "en-IN");
+  }
+}
+
+if (SR) {
+  rec = new SR();
+  rec.lang = speechTag($("lang").value);
+  rec.interimResults = true;
+  rec.maxAlternatives = 1;
+  rec.continuous = false;
+  let finalTranscript = "";
+  let hadNetworkError = false;
+
+  $("lang").addEventListener("change", () => { if (rec) rec.lang = speechTag($("lang").value); });
+  rec.onstart = () => {
+    listening = true;
+    hadNetworkError = false;
+    finalTranscript = "";
+    mic.classList.add("on");
+    const labelText = $("lang").options[$("lang").selectedIndex].textContent;
+    setVoiceBar(`🎤 Listening in ${labelText}… speak anytime (say "stop" to pause).`);
+  };
+  rec.onresult = e => {
+    let interim = "";
+    for (let i = e.resultIndex; i < e.results.length; i++) {
+      const part = e.results[i][0].transcript;
+      if (e.results[i].isFinal) finalTranscript += part;
+      else interim += part;
+    }
+    input.value = (finalTranscript || interim).trim();
+  };
+  rec.onend = () => {
+    listening = false;
+    if (!voiceChatActive) mic.classList.remove("on");
+    if (hadNetworkError) return;
+    const spoken = (finalTranscript || input.value).trim();
+    input.value = "";
+    if (spoken) {
+      setVoiceBar("");
+      sendMessage(spoken, true);
+    } else {
+      if (voiceBar.textContent.startsWith("🎤")) setVoiceBar("");
+      if (voiceChatActive) resumeVoiceChat();
+    }
+  };
+  rec.onerror = e => {
+    listening = false;
+    if (!voiceChatActive) mic.classList.remove("on");
+    if (e.error === "network") {
+      // Built-in/embedded browsers often lack Google's Web Speech key and fire 'network'.
+      // Automatically switch to server-side WAV transcription for seamless mic input.
+      hadNetworkError = true;
+      useServerStt = true;
+      setVoiceBar("");
+      startServerRecording();
+      return;
+    }
+    if ((e.error === "no-speech" || e.error === "aborted") && voiceChatActive) {
+      setVoiceBar("");
+      return;
+    }
+    voiceChatActive = false;
+    mic.classList.remove("on");
+    setVoiceBar("");
+    const msg = {
+      "not-allowed": "The microphone is blocked. Click the lock icon near the address bar and allow the microphone.",
+      "service-not-allowed": "Voice recognition is blocked by browser settings.",
+      "audio-capture": "No microphone was detected on this device.",
+      "no-speech": "I didn't hear anything. Tap 🎤 and try again.",
+    }[e.error];
+    if (msg) addMessage(msg, "bot", "en-IN");
+  };
+}
+
+mic.onclick = () => {
+  if (voiceChatActive) {
+    voiceChatActive = false;
+    mic.classList.remove("on");
+    stopVoiceListening();
+    stopAllSpeech();
+    return;
+  }
+  voiceChatActive = true;
+  mic.classList.add("on");
+  startVoiceListening();
+};
+$("voiceOn").addEventListener("change", e => { if (!e.target.checked) stopAllSpeech(); });
+
+// remember the chosen language for next time
+try { const l = localStorage.getItem("micLang"); if (l) { $("lang").value = l; if (rec) rec.lang = speechTag(l); } } catch (_) {}
+$("lang").addEventListener("change", () => { try { localStorage.setItem("micLang", $("lang").value); } catch (_) {} });
+
+/* ======================= start ======================= */
+addMessage("Hi! I'm your weather buddy 👋 Ask me about the weather in any city or village.", "bot");
+try {
+  const d = JSON.parse(localStorage.getItem("wx:last"));
+  if (d) { current = d; renderDash(); }
+} catch (_) {}
+if (!current) {
+  // First visit: show a fast default dashboard immediately while GPS resolves
+  setTimeout(() => {
+    if (!current) loadDashboard({ lat: 17.385, lon: 78.4867, place: "Hyderabad, Telangana" });
+  }, 0);
+}
+useMyLocation(true);
+</script>
+<!-- ============ weather picture for the top card (added; code above is unchanged) ============ -->
+<script>
+(function () {
+  const cache = {};
+  const skies = {
+    sunny:["#2d5f9e","#6f9fd8","#bcd8ee"], partly:["#3b6ca6","#80a9d4","#c6dae9"],
+    cloudy:["#56687c","#8797a8","#bcc6cf"], rainy:["#263546","#455a6e","#71838f"],
+    storm:["#11151f","#2a3141","#4b5262"], foggy:["#8d99a3","#b4bdc4","#d5d9dc"],
+    snow:["#6e85a0","#a7b9cc","#e0e8f0"], night:["#050a1c","#101d42","#283a66"]
+  };
+  function kind(code, hour) {          // same rules your page already uses
+    return weatherImage(code, hour).split("/").pop().replace(".jpg", "").replace("partly_cloudy", "partly");
+  }
+  function paint(type) {
+    if (cache[type]) return cache[type];
+    const W = 1600, H = 700, c = document.createElement("canvas");
+    c.width = W; c.height = H;
+    const x = c.getContext("2d");
+    let seed = 7;
+    const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    const grad = (y0, y1, cols) => {
+      const g = x.createLinearGradient(0, y0, 0, y1);
+      cols.forEach((col, i) => g.addColorStop(i / (cols.length - 1), col));
+      return g;
+    };
+    const glow = (cx, cy, r, rgb, a) => {
+      const g = x.createRadialGradient(cx, cy, 0, cx, cy, r);
+      g.addColorStop(0, `rgba(${rgb},${a})`); g.addColorStop(1, `rgba(${rgb},0)`);
+      x.fillStyle = g; x.fillRect(cx - r, cy - r, r * 2, r * 2);
+    };
+    // detailed clouds: several layers of noise, calculated pixel by pixel
+    const hash = (i, j) => { const n = Math.sin(i * 127.1 + j * 311.7) * 43758.5453; return n - Math.floor(n); };
+    const noise = (u, v) => {
+      const i = Math.floor(u), j = Math.floor(v);
+      let f = u - i, g = v - j; f = f * f * (3 - 2 * f); g = g * g * (3 - 2 * g);
+      const top = hash(i, j) + (hash(i + 1, j) - hash(i, j)) * f;
+      const low = hash(i, j + 1) + (hash(i + 1, j + 1) - hash(i, j + 1)) * f;
+      return top + (low - top) * g;
+    };
+    const fbm = (u, v) => {
+      let sum = 0, amp = .5;
+      for (let o = 0; o < 7; o++) { sum += amp * noise(u, v); u *= 2.03; v *= 2.03; amp *= .52; }
+      return sum;
+    };
+    const cloudLayer = (cover, rgb, alpha) => {
+      const layer = document.createElement("canvas"); layer.width = W; layer.height = H;
+      const lx = layer.getContext("2d"), img = lx.createImageData(W, H), d = img.data;
+      for (let py = 0; py < H * .76; py++) for (let px = 0; px < W; px++) {
+        const n = fbm(px / 260, py / 130);
+        const t = Math.max(0, Math.min(1, (n - (1 - cover)) * 4));
+        if (!t) continue;
+        const shadow = (n - fbm(px / 260, (py + 22) / 130)) * 260;   // lit tops, darker bottoms
+        const k = (py * W + px) * 4;
+        d[k] = rgb[0] + shadow; d[k + 1] = rgb[1] + shadow; d[k + 2] = rgb[2] + shadow;
+        d[k + 3] = 255 * t * alpha;
+      }
+      lx.putImageData(img, 0, 0); x.drawImage(layer, 0, 0);
+    };
+
+    x.fillStyle = grad(0, H, skies[type]); x.fillRect(0, 0, W, H);
+
+    if (type === "sunny" || type === "partly") {
+      const sx = W * .68, sy = H * .2;
+      glow(sx, sy, 520, "255,250,225", .6); glow(sx, sy, 160, "255,255,240", .95);
+      glow(sx, sy, 60, "255,255,255", 1);
+      x.strokeStyle = "rgba(215,235,255,.22)"; x.lineWidth = 16;
+      x.beginPath(); x.arc(sx, sy, 290, 0, Math.PI * 2); x.stroke();      // sun halo
+      cloudLayer(type === "sunny" ? .4 : .53, [242, 246, 252], .92);
+    }
+    if (type === "night") {
+      x.fillStyle = "#fff";
+      for (let i = 0; i < 320; i++) {
+        x.globalAlpha = .2 + rnd() * .8;
+        x.fillRect(rnd() * W, rnd() * H * .72, rnd() < .08 ? 3 : 1.5, 1.5);
+      }
+      x.globalAlpha = 1;
+      glow(W * .76, H * .2, 240, "200,215,255", .35);
+      x.fillStyle = "#eef1f8"; x.beginPath(); x.arc(W * .76, H * .2, 48, 0, Math.PI * 2); x.fill();
+      cloudLayer(.44, [75, 92, 135], .7);
+    }
+    if (type === "cloudy") cloudLayer(.68, [195, 204, 214], .95);
+    if (type === "snow") cloudLayer(.62, [222, 230, 240], .85);
+    if (type === "rainy") cloudLayer(.72, [92, 108, 126], .95);
+    if (type === "storm") cloudLayer(.72, [52, 58, 76], .97);
+    if (type === "storm") {
+      let lx = W * .7, ly = 230;
+      glow(lx, ly, 360, "185,195,255", .4);
+      x.strokeStyle = "#f4f2ff"; x.lineWidth = 4; x.shadowColor = "#b9b4ff"; x.shadowBlur = 25;
+      x.beginPath(); x.moveTo(lx, ly);
+      while (ly < H * .76) { lx += (rnd() - .5) * 90; ly += 30 + rnd() * 40; x.lineTo(lx, ly); }
+      x.stroke(); x.shadowBlur = 0;
+    }
+
+    // horizon: calm water, like a real landscape
+    const hz = H * .76;
+    x.fillStyle = grad(hz, H, [skies[type][2], skies[type][1], skies[type][0]]);
+    x.fillRect(0, hz, W, H - hz);
+    for (let i = 0; i < 500; i++) {
+      const y = hz + rnd() * (H - hz);
+      x.fillStyle = `rgba(255,255,255,${rnd() * .12})`;
+      x.fillRect(rnd() * W, y, 20 + rnd() * 90, 1 + (y - hz) / 90);
+    }
+    glow(W * .68, hz + 40, 260, "255,255,255", type === "sunny" ? .4 : .1);
+
+    if (type === "rainy" || type === "storm") {
+      x.lineWidth = 1.5;
+      for (let i = 0; i < 1100; i++) {
+        const px = rnd() * W, py = rnd() * H, len = 18 + rnd() * 34;
+        x.strokeStyle = `rgba(215,230,250,${.1 + rnd() * .35})`;
+        x.beginPath(); x.moveTo(px, py); x.lineTo(px - len * .22, py + len); x.stroke();
+      }
+    }
+    if (type === "snow") for (let i = 0; i < 600; i++) glow(rnd() * W, rnd() * H, 2 + rnd() * 7, "255,255,255", .95);
+    if (type === "foggy") cloudLayer(.75, [222, 227, 230], .75);
+    return (cache[type] = `url("${c.toDataURL("image/jpeg", .93)}")`);
+  }
+
+  const originalRender = renderDash;
+  renderDash = function () {
+    originalRender();
+    if (!current) return;
+    const w = current;
+    const hour = w.time && w.time.includes("T") ? Number(w.time.split("T")[1].slice(0, 2)) : 12;
+    const image = paint(kind(w.code, hour));
+    const hero = document.querySelector(".hero");
+    if (hero) hero.style.backgroundImage = image;
+  };
+  renderDash();
+})();
+</script>
+<!-- ============ whole page dark / bright button (added) ============ -->
+<style>
+  :root[data-theme="dark"] { color-scheme:dark; --bg:#000; --panel:#10161d; --text:#e6edf4; --muted:#8a96a3; --accent:#4c9aff;
+    --bot:#223041; --line:rgba(128,128,128,.3); --chip:#1b2531; }
+  :root[data-theme="light"] { color-scheme:light; --bg:#e8eef6; --panel:#fff; --text:#16233a; --muted:#6b7785; --accent:#16233a;
+    --bot:#eaf1fb; --line:rgba(128,128,128,.25); --chip:#f1f5fa; }
+</style>
+<script>
+(function () {
+  const button = el("button", "btn"); button.type = "button";
+  let theme = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+  try { theme = localStorage.getItem("theme") || theme; } catch (_) {}
+  function apply() {
+    document.documentElement.dataset.theme = theme;
+    button.textContent = theme === "dark" ? "☀️ Bright" : "🌙 Dark";
+  }
+  button.onclick = () => {
+    theme = theme === "dark" ? "light" : "dark"; apply();
+    try { localStorage.setItem("theme", theme); } catch (_) {}
+  };
+  document.querySelector(".topbar").appendChild(button);
+  apply();
+})();
+</script>
+<!-- ============ village search with mandal and district (added) ============ -->
+<style>
+  .search-wrap { position:relative; flex:1 1 200px; min-width:0; display:flex; }
+  .search-wrap input { width:100%; flex:1 1 auto; }
+  .suggest-box { position:absolute; top:calc(100% + 6px); left:0; right:0; z-index:50; background:var(--panel);
+                 border:1px solid var(--line); border-radius:12px; box-shadow:0 12px 28px rgba(0,0,0,.18);
+                 max-height:280px; overflow-y:auto; padding:4px; }
+  .suggest-item { display:flex; justify-content:space-between; align-items:baseline; gap:10px; width:100%;
+                  text-align:left; border:none; background:transparent; color:var(--text); padding:9px 11px;
+                  border-radius:8px; cursor:pointer; font-size:13.5px; }
+  .suggest-item:hover, .suggest-item:focus { background:var(--chip); outline:none; }
+  .suggest-main { font-weight:600; white-space:nowrap; }
+  .suggest-meta { color:var(--muted); font-size:12px; text-align:right; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .places { display:flex; flex-direction:column; gap:8px; }
+  .places button { text-align:left; }
+</style>
+<script>
+(function () {
+  // popular short names -> exact place (add your own here)
+  const POPULAR = {
+    vkota: { lat:13.0012, lon:78.4795, place:"V.Kota (Venkatagirikota), Chittoor District, Andhra Pradesh" }
+  };
+
+  const cityInput = $("city");
+  const suggestBox = $("citySuggest");
+  let suggestTimer = null;
+  let suggestSeq = 0;
+
+  function formatOsm(r) {
+    const a = r.address || {};
+    const name = r.name || (r.display_name || "").split(",")[0].trim();
+    const mandalRaw = a.county || a.suburb || a.town || a.city_district || "";
+    const mandal = (mandalRaw && mandalRaw.toLowerCase() !== name.toLowerCase())
+      ? (mandalRaw.toLowerCase().includes("mandal") || mandalRaw.toLowerCase().includes("taluk") ? mandalRaw : `${mandalRaw} Mandal`)
+      : "";
+    const district = a.state_district ? a.state_district.replace(/ district$/i, "") + " District" : "";
+    const meta = [mandal, district, a.state, a.country_code === "in" ? "" : a.country].filter(Boolean).join(", ");
+    const full = [name, mandal, district, a.state].filter(Boolean).join(", ") || r.display_name;
+    return { lat: Number(r.lat), lon: Number(r.lon), name, meta, place: full };
+  }
+
+  function formatMeteo(r) {
+    const name = r.name || "";
+    const mandal = r.admin3 && r.admin3.toLowerCase() !== name.toLowerCase() ? r.admin3 : "";
+    const district = r.admin2 && r.admin2.toLowerCase() !== name.toLowerCase()
+      ? (r.admin2.toLowerCase().includes("district") ? r.admin2 : `${r.admin2} District`)
+      : "";
+    const meta = [mandal, district, r.admin1, r.country_code === "IN" ? "" : r.country].filter(Boolean).join(", ");
+    const full = [name, mandal, district, r.admin1].filter(Boolean).join(", ") || name;
+    return { lat: Number(r.latitude), lon: Number(r.longitude), name, meta, place: full };
+  }
+
+  async function queryPlaces(text) {
+    const q = text.trim();
+    const known = POPULAR[q.toLowerCase().replace(/[^a-z]/g, "")];
+    const items = [];
+    if (known) items.push({ ...known, name: known.place.split(",")[0], meta: known.place.split(",").slice(1).join(",").trim() });
+
+    const osmInUrl = "https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&countrycodes=in&limit=6&accept-language=en&q=" + encodeURIComponent(q);
+    const meteoUrl = "https://geocoding-api.open-meteo.com/v1/search?name=" + encodeURIComponent(q) + "&count=6&language=en&format=json";
+    const [osmRes, meteoRes] = await Promise.allSettled([
+      fetch(osmInUrl).then(r => r.ok ? r.json() : []),
+      fetch(meteoUrl).then(r => r.ok ? r.json() : {}),
+    ]);
+
+    const seen = new Map();
+    const pushItem = p => {
+      if (!p || !Number.isFinite(p.lat) || !Number.isFinite(p.lon)) return;
+      const key = p.place.toLowerCase();
+      if (!seen.has(key)) seen.set(key, p);
+    };
+    items.forEach(pushItem);
+    if (osmRes.status === "fulfilled" && Array.isArray(osmRes.value)) {
+      osmRes.value.forEach(r => pushItem(formatOsm(r)));
+    }
+    if (meteoRes.status === "fulfilled" && meteoRes.value && Array.isArray(meteoRes.value.results)) {
+      meteoRes.value.results.forEach(r => pushItem(formatMeteo(r)));
+    }
+    if (!seen.size) {
+      try {
+        const globalUrl = "https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&limit=6&accept-language=en&q=" + encodeURIComponent(q);
+        const res = await fetch(globalUrl);
+        if (res.ok) (await res.json()).forEach(r => pushItem(formatOsm(r)));
+      } catch (_) {}
+    }
+    return [...seen.values()].slice(0, 8);
+  }
+
+  function hideSuggestions() {
+    suggestBox.hidden = true;
+    suggestBox.innerHTML = "";
+  }
+
+  function showSuggestions(list) {
+    if (!list.length) { hideSuggestions(); return; }
+    suggestBox.innerHTML = "";
+    list.forEach(p => {
+      const b = el("button", "suggest-item");
+      b.type = "button";
+      const main = el("span", "suggest-main", p.name || p.place);
+      const meta = el("span", "suggest-meta", p.meta || p.place);
+      b.append(main, meta);
+      b.onclick = () => {
+        cityInput.value = p.place;
+        hideSuggestions();
+        loadDashboard({ lat: p.lat, lon: p.lon, place: p.place });
+      };
+      suggestBox.appendChild(b);
+    });
+    suggestBox.hidden = false;
+  }
+
+  cityInput.addEventListener("input", () => {
+    const text = cityInput.value.trim();
+    if (suggestTimer) clearTimeout(suggestTimer);
+    if (text.length < 2) { hideSuggestions(); return; }
+    const seq = ++suggestSeq;
+    suggestTimer = setTimeout(async () => {
+      const list = await queryPlaces(text);
+      if (seq !== suggestSeq || document.activeElement !== cityInput) return;
+      showSuggestions(list);
+    }, 280);
+  });
+
+  cityInput.addEventListener("keydown", e => {
+    if (e.key === "Escape") hideSuggestions();
+  });
+  document.addEventListener("click", e => {
+    if (!e.target.closest(".search-wrap")) hideSuggestions();
+  });
+
+  async function findPlace(text) {
+    hideSuggestions();
+    const known = POPULAR[text.toLowerCase().replace(/[^a-z]/g, "")];
+    if (known) return loadDashboard(known);
+    dashMessage("Searching…");
+    const list = await queryPlaces(text);
+    if (!list.length) return loadDashboard({ city: text });
+    if (list.length === 1) return loadDashboard({ lat: list[0].lat, lon: list[0].lon, place: list[0].place });
+
+    const box = el("div", "places");
+    box.appendChild(el("div", "", "Which place do you mean?"));
+    list.forEach(p => {
+      const b = el("button", "btn", p.place); b.type = "button";
+      b.onclick = () => loadDashboard({ lat: p.lat, lon: p.lon, place: p.place });
+      box.appendChild(b);
+    });
+    $("dashBody").replaceChildren(box);
+  }
+
+  $("searchBtn").onclick = () => { const c = cityInput.value.trim(); if (c) findPlace(c); };
+})();
+</script>
+<!-- ============ today, hour by hour (added) ============ -->
+<style>
+  .hours { display:flex; gap:8px; overflow-x:auto; padding-bottom:6px; }
+  .hours .day { flex:0 0 88px; }
+  .hours .day.now { outline:2px solid var(--user); }
+</style>
+<script>
+(function () {
+  let saved = null;                       // { key, time, data }
+  let box = null;
+
+  function draw() {
+    if (!saved || !box) return;
+    const d = saved.data, h = d.hourly;
+    const nowHour = new Date(Date.now() + d.utc_offset_seconds * 1000).getUTCHours();   // that place's clock
+    const strip = el("div", "hours");
+    h.time.slice(0, 24).forEach((t, i) => {
+      const hr = Number(t.slice(11, 13));
+      const c = el("div", "day" + (hr === nowHour ? " now" : ""));
+      c.appendChild(el("div", "d", hr === nowHour ? "Now" : `${hr % 12 || 12} ${hr < 12 ? "AM" : "PM"}`));
+      c.appendChild(el("div", "i", skyIcon(h.weather_code[i], hr)));
+      c.appendChild(el("div", "c", toU(h.temperature_2m[i]) + "°"));
+      const pop = h.precipitation_probability[i];
+      c.appendChild(el("div", "r", pop == null ? "" : `💧 ${pop}%`));
+      strip.appendChild(c);
+    });
+    box.replaceChildren(el("h2", "", "Today, hour by hour"), strip);
+    const now = strip.querySelector(".now");
+    if (now) strip.scrollLeft = now.offsetLeft - strip.offsetLeft;
+  }
+
+  async function update() {
+    if (!current || !box) return;
+    const key = current.latitude + "," + current.longitude;
+    if (saved && saved.key === key && Date.now() - saved.time < 9 * 60000) return draw();
+    try {
+      const res = await fetch("https://api.open-meteo.com/v1/forecast?latitude=" + current.latitude +
+        "&longitude=" + current.longitude +
+        "&hourly=temperature_2m,weather_code,precipitation_probability&forecast_days=1&timezone=auto");
+      if (!res.ok) throw new Error();
+      const data = await res.json();
+      if (key !== current.latitude + "," + current.longitude) return;   // place changed meanwhile
+      saved = { key, time: Date.now(), data };
+      draw();
+    } catch (_) {
+      box.replaceChildren(el("div", "status", "Hourly weather isn't available right now."));
+    }
+  }
+
+  const previousRender = renderDash;
+  renderDash = function () {
+    previousRender();
+    const days = document.querySelector("#dashBody .days");
+    if (!days) return;
+    box = el("div");
+    days.previousElementSibling.before(box);     // above the 7-day forecast
+    update();
+  };
+  renderDash();
+  setInterval(update, 10 * 60000);               // stays live
+})();
+</script>
+<!-- ============ sweeter voice (added) ============ -->
+<script>
+(function () {
+  // higher score = nicer voice
+  function score(v) {
+    const n = v.name.toLowerCase();
+    let s = 0;
+    if (/natural|neural/.test(n)) s += 4;                     // human-like voices
+    if (/neerja|swara|shruti|pallavi|sapna|sobhana|tanishaa|aarohi|dhwani|jenny|aria|female/.test(n)) s += 3;
+    else if (/google/.test(n)) s += 2;
+    if (/prabhat|madhur|mohan|valluvar|gagan|\bmale\b/.test(n)) s -= 5;
+    return s;
+  }
+  function sweetVoice(tag) {
+    if (!cachedVoices.length) refreshVoices();
+    const lang = v => v.lang.toLowerCase().replace("_", "-");
+    const want = tag.toLowerCase(), base = want.split("-")[0];
+    return cachedVoices.filter(v => lang(v).split("-")[0] === base)
+      .sort((a, b) => score(b) - score(a) || (lang(b) === want) - (lang(a) === want))[0] || null;
+  }
+  pickVoice = sweetVoice;
+
+  const serverSpeak = speak;
+  speak = async function (text, langHint) {
+    if (!text) return;
+    const tag = speechTag(langHint || detectScriptTag(text) || $("lang").value);
+    const v = sweetVoice(tag);
+    if (v && score(v) > 0) { stopAllSpeech(); speakWithBrowser(text, tag); return; }
+    return serverSpeak(text, langHint);        // no nice voice for this language: old voice
+  };
+})();
+</script>
+<!-- ============ listen button at the top of the chat (added) ============ -->
+<script>
+(function () {
+  const b = el("button", "btn"); b.type = "button";
+  function show() {
+    b.textContent = soundOn ? "🔊" : "🔇";
+    b.title = soundOn ? "Listening is on: replies are read aloud" : "Listening is off: replies are text only";
+    b.setAttribute("aria-label", b.title);
+    b.setAttribute("aria-pressed", soundOn);
+  }
+  b.onclick = () => {
+    soundOn = !soundOn; show();
+    if (!soundOn) return stopAllSpeech();
+    const replies = chat.querySelectorAll(".msg.bot:not(.typing)");
+    const last = replies[replies.length - 1];
+    if (last) speak(last.firstChild.textContent);     // read the latest reply right away
+  };
+  show();
+  document.querySelector(".chat-head .rt").prepend(b);
+  // touching the mic unmutes automatically
+  mic.addEventListener("click", () => { soundOn = true; show(); });
+})();
+</script>
+<!-- ============ phone layout (added) ============ -->
+<style>
+  @media (max-width: 600px) {
+    .topbar { gap:6px; }
+    .topbar .btn { padding:8px 10px; font-size:13px; }
+    .unit button { padding:8px 9px; }
+    .hero .place { font-size:18px; }
+    .chat-head .rt { width:100%; flex-wrap:nowrap; gap:6px; }
+    .chat-head select { flex:1; min-width:0; }
+    .chips { flex-wrap:nowrap; overflow-x:auto; }
+    .chips button { flex:none; }
+  }
+</style>
+<!-- ============ chatbot at the side (added) ============ -->
+<style>
+  .chat-open, .chat-close { display:none; }
+  @media (min-width: 601px) and (max-width: 860px) {       /* tablet / small window: side by side */
+    html, body { height:100%; }
+    .layout { grid-template-columns:minmax(0,1.2fr) minmax(270px,1fr); height:100%; gap:10px; padding:10px; }
+    .layout .chat { height:auto; }
+    .chat-head .rt { width:100%; }
+    .chat-head select { flex:1; min-width:0; }
+  }
+  @media (max-width: 600px) {                              /* phone: slides in from the right */
+    .layout .chat { position:fixed; top:0; right:0; bottom:0; z-index:20; width:92%; height:auto;
+                    border-radius:18px 0 0 18px; box-shadow:-8px 0 30px rgba(0,0,0,.35);
+                    transform:translateX(105%); visibility:hidden; transition:transform .25s, visibility .25s; }
+    .layout .chat.open { transform:none; visibility:visible; }
+    .chat-open { display:block; position:fixed; right:14px; bottom:14px; z-index:10; width:58px; height:58px;
+                 border-radius:50%; border:none; background:var(--user); color:#fff; font-size:26px;
+                 box-shadow:0 6px 18px rgba(0,0,0,.3); }
+    .chat-close { display:inline-block; margin-left:auto; }
+    .dash { padding-bottom:84px !important; }
+  }
+</style>
+<script>
+(function () {
+  const panel = document.querySelector(".chat");
+  const open = el("button", "chat-open", "💬"), close = el("button", "btn chat-close", "✕");
+  open.type = close.type = "button";
+  open.setAttribute("aria-label", "Open chatbot"); close.setAttribute("aria-label", "Close chatbot");
+  open.onclick = () => { panel.classList.add("open"); chat.scrollTop = chat.scrollHeight; };
+  close.onclick = () => panel.classList.remove("open");
+  document.querySelector(".chat-head h2").after(close);
+  document.body.appendChild(open);
+})();
+</script>
+<!-- ============ wider chat while typing (added) ============ -->
+<style>
+  .layout { transition:grid-template-columns .25s; }
+  @media (min-width: 601px) {
+    .layout.wide-chat { grid-template-columns:minmax(0,1fr) minmax(0,1.5fr); }
+  }
+  @media (max-width: 600px) {
+    .layout.wide-chat .chat { width:100%; border-radius:0; }
+  }
+</style>
+<script>
+(function () {
+  const layout = document.querySelector(".layout");
+  input.addEventListener("focus", () => layout.classList.add("wide-chat"));
+  // back to normal size when you touch anywhere outside the chatbot, or close it
+  document.addEventListener("pointerdown", e => {
+    if (!e.target.closest(".chat") || e.target.closest(".chat-close")) {
+      layout.classList.remove("wide-chat");
+    }
+  });
+})();
+</script>
+<!-- ============ fast weather: phone asks Open-Meteo directly (added) ============ -->
+<script>
+(function () {
+  const FRESH = 10 * 60000;            // reuse saved weather for 10 minutes
+  let latest = 0;                      // only the newest request may update the screen
+
+  async function getJSON(url) {
+    const stop = new AbortController();
+    const timer = setTimeout(() => stop.abort(), url.includes("reverse") ? 2500 : 10000);
+    try {
+      const res = await fetch(url, { signal: stop.signal });
+      if (!res.ok) throw new Error(res.status);
+      return await res.json();
+    } finally { clearTimeout(timer); }
+  }
+
+  const osm = "https://nominatim.openstreetmap.org/";
+
+  async function locate(p) {
+    if (p.lat != null && p.lon != null) {
+      let place = p.place;
+      if (!place) {                    // "My location": find the place name
+        try {
+          const r = await getJSON(`${osm}reverse?format=jsonv2&accept-language=en&lat=${p.lat}&lon=${p.lon}`);
+          const a = r.address || {};
+          place = [a.village || a.town || a.city || a.suburb || a.county, a.state_district, a.state]
+            .filter(Boolean).join(", ");
+        } catch (_) {}
+      }
+      return { lat: Number(p.lat), lon: Number(p.lon), place: place || "Your location" };
+    }
+    const r = await getJSON(`${osm}search?format=jsonv2&limit=1&accept-language=en&q=${encodeURIComponent(p.city)}`);
+    return r.length ? { lat: Number(r[0].lat), lon: Number(r[0].lon), place: r[0].display_name } : null;
+  }
+
+  function shape(spot, d) {            // same fields the page already uses
+    const c = d.current, x = d.daily;
+    return {
+      place: spot.place, latitude: spot.lat, longitude: spot.lon, time: c.time,
+      utc_offset_seconds: d.utc_offset_seconds,
+      code: c.weather_code, temp: Math.round(c.temperature_2m),
+      humidity: c.relative_humidity_2m, wind: c.wind_speed_10m,
+      high: Math.round(x.temperature_2m_max[0]), low: Math.round(x.temperature_2m_min[0]),
+      rain_chance: x.precipitation_probability_max[0],
+      daily: x.time.map((date, i) => ({
+        date, code: x.weather_code[i], pop: x.precipitation_probability_max[i],
+        tmax: Math.round(x.temperature_2m_max[i]), tmin: Math.round(x.temperature_2m_min[i])
+      }))
+    };
+  }
+
+  loadDashboard = async function (payload) {
+    const mine = ++latest;
+    const key = "wx:" + (payload.city ? payload.city.toLowerCase()
+      : (+payload.lat).toFixed(3) + "," + (+payload.lon).toFixed(3));
+    let saved = null;
+    try { saved = JSON.parse(localStorage.getItem(key)); } catch (_) {}
+    const show = data => {
+      current = payload.place ? { ...data, place: payload.place } : data;
+      renderDash();
+    };
+    if (saved) show(saved.data);               // appears instantly
+    else if (!current || payload.city) dashMessage("Loading weather…");
+    if (saved && Date.now() - saved.time < FRESH) return true;
+
+    try {
+      let spot, d;
+      if (payload.lat != null && payload.lon != null) {
+        // Fetch forecast and reverse-geocoded place name in parallel so the card renders immediately
+        const forecastUrl = `https://api.open-meteo.com/v1/forecast?latitude=${payload.lat}&longitude=${payload.lon}` +
+          "&current=temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m" +
+          "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max" +
+          "&forecast_days=7&timezone=auto";
+        [spot, d] = await Promise.all([locate(payload), getJSON(forecastUrl)]);
+      } else {
+        spot = await locate(payload);
+        if (mine !== latest) return false;
+        if (!spot) { dashMessage(`I couldn't find '${payload.city}'. Check the spelling, or add the district.`); return false; }
+        d = await getJSON(`https://api.open-meteo.com/v1/forecast?latitude=${spot.lat}&longitude=${spot.lon}` +
+          "&current=temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m" +
+          "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max" +
+          "&forecast_days=7&timezone=auto");
+      }
+      if (mine !== latest) return false;
+      const data = shape(spot, d);
+      show(data);
+      try { localStorage.setItem("wx:last", JSON.stringify(current)); } catch (_) {}
+      try { localStorage.setItem(key, JSON.stringify({ time: Date.now(), data })); } catch (_) {}
+      return true;
+    } catch (_) {
+      if (mine !== latest) return false;
+      if (saved) return true;                  // keep showing the older weather
+      dashMessage("Couldn't load the weather. Check your internet and tap Search again.");
+      return false;
+    }
+  };
+})();
+</script>
+<!-- ============ chatbot: browser downloads weather if the server is blocked (added) ============ -->
+<script>
+(function () {
+  const realFetch = window.fetch.bind(window);
+  window.fetch = async function (url, options) {
+    if (url !== "/api/chat") return realFetch(url, options);
+    const body = JSON.parse(options.body);
+    body.weather = [];
+    for (let i = 0; i < 4; i++) {
+      const res = await realFetch(url, { ...options, body: JSON.stringify(body) });
+      const reply = await res.clone().json().catch(() => null);
+      if (!reply || !reply.need) return res;
+      try {
+        const w = await realFetch(reply.need.url);
+        if (!w.ok) break;
+        body.weather.push({ lat: reply.need.lat, lon: reply.need.lon, data: await w.json() });
+      } catch (_) { break; }
+    }
+    return new Response(JSON.stringify({ reply: "The weather service is busy. Please try again in a minute.", lang: "en" }));
+  };
+})();
+</script>
+<!-- ============ moving sky on the weather card (added) ============ -->
+<style>
+  .hero > .fx { position:absolute; inset:0; z-index:0; overflow:hidden; pointer-events:none; }
+  .fx i { position:absolute; display:block; border-radius:50%; }
+  .fx .cloud { width:220px; height:60px; left:-240px; background:rgba(255,255,255,.28); filter:blur(16px);
+               animation:drift linear infinite; }
+  .fx .star { width:3px; height:3px; background:#fff; animation:twinkle ease-in-out infinite alternate; }
+  .fx .drop { width:2px; height:18px; top:-20px; border-radius:2px; background:rgba(200,225,255,.7);
+              animation:fall linear infinite; }
+  .fx .flake { width:6px; height:6px; top:-10px; background:#fff; animation:fall linear infinite; }
+  .fx .flash { inset:0; border-radius:0; background:rgba(220,235,255,.55); opacity:0; animation:flash 5s ease-in-out infinite; }
+  .fx .bolt { width:3px; height:72px; top:8%; border-radius:2px; background:linear-gradient(#fff,rgba(200,230,255,0));
+              box-shadow:0 0 14px 3px rgba(210,235,255,.95); transform:skewX(-18deg); opacity:0; animation:flash 5s ease-in-out infinite; }
+  @keyframes drift { to { left:100%; } }
+  @keyframes twinkle { from { opacity:.1; } to { opacity:1; } }
+  @keyframes fall { to { top:105%; } }
+  @keyframes flash { 0%,86%,90%,94%,100%{opacity:0} 87%,91%{opacity:1} 89%,93%{opacity:.25} }
+  @media (prefers-reduced-motion: reduce) { .fx { display:none !important; } }
+</style>
+<script>
+(function () {
+  const box = document.getElementById("dashBody");
+  const rand = (a, b) => a + Math.random() * (b - a);
+  function add(fx, type, count, top, time) {
+    for (let n = 0; n < count; n++) {
+      const p = document.createElement("i");
+      p.className = type;
+      const seconds = rand(time[0], time[1]);
+      p.style.animationDuration = seconds + "s";
+      p.style.animationDelay = -rand(0, seconds) + "s";   // already moving when the card appears
+      if (type !== "cloud") p.style.left = rand(0, 100) + "%";
+      if (top) p.style.top = rand(top[0], top[1]) + "%";
+      fx.appendChild(p);
+    }
+  }
+  function animate() {
+    const hero = box.querySelector(".hero");
+    if (!hero || !current || hero.querySelector(".fx")) return;
+    const fx = document.createElement("div");
+    fx.className = "fx";
+    const c = current.code;
+    if ((c >= 71 && c <= 77) || c === 85 || c === 86) add(fx, "flake", 45, null, [4, 8]);
+    else if (c >= 51) add(fx, "drop", c >= 95 ? 95 : 70, null, [0.5, 1.1]);
+    else if (isNight(hourOf(current.time))) add(fx, "star", 35, [3, 60], [1, 3]);
+    if (c >= 95) {
+      add(fx, "flash", 1, null, [4, 6]);
+      add(fx, "bolt", 3, [4, 16], [4, 6]);
+    }
+    add(fx, "cloud", c <= 1 ? 3 : 6, [0, 65], [18, 40]);
+    hero.prepend(fx);
+  }
+  new MutationObserver(animate).observe(box, { childList: true, subtree: true });
+  animate();
+})();
+</script>
+</body>
+</html>

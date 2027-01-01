@@ -722,7 +722,7 @@ function startVoiceListening() {
   stopVoiceListening(true);
   const mySession = voiceSessionId;
   const selLang = $("lang").value;
-  if (useServerStt || !SR || selLang === "auto") {
+  if (useServerStt || !SR) {
     startServerRecording(mySession);
     return;
   }

@@ -168,7 +168,12 @@ def _whisper_stt(wav_bytes, key):
         "https://api.groq.com/openai/v1/audio/transcriptions",
         headers={"Authorization": f"Bearer {key}"},
         files={"file": ("speech.wav", wav_bytes, "audio/wav")},
-        data={"model": "whisper-large-v3", "response_format": "verbose_json", "temperature": "0"},
+        data={
+            "model": "whisper-large-v3",
+            "response_format": "verbose_json",
+            "temperature": "0",
+            "prompt": "Weather question in English, Telugu, or Hindi. Cities: Hyderabad, Tirupati, Chittoor, Bengaluru, Chennai, Delhi, Mumbai, Vijayawada, Visakhapatnam, Kothakota. Terms: weather, rain, temperature, humidity, wind, forecast, వర్షం, వాతావరణం, ఉష్ణోగ్రత, తేమ, मौसम, बारिश, तापमान.",
+        },
         timeout=20,
     )
     res.raise_for_status()

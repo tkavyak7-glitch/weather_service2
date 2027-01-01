@@ -258,17 +258,28 @@ def _clothing(infos, place):
 def _general_single(info, place, weather):
     when = _when(info)
     level = _rain_level(info)
+    cur = weather.get("current") or {}
+    extra = []
+    if info["tmin"] is not None and info["tmax"] is not None:
+        extra.append(f"Low {_fmt(info['tmin'])}°C / High {_fmt(info['tmax'])}°C")
+    if info.get("pop") is not None:
+        extra.append(f"Rain {_fmt(info['pop'])}%")
+    if info["i"] == 0 and cur.get("relative_humidity_2m") is not None:
+        extra.append(f"Humidity {_fmt(cur['relative_humidity_2m'])}%")
+    if info["i"] == 0 and cur.get("wind_speed_10m") is not None:
+        extra.append(f"Wind {_fmt(cur['wind_speed_10m'])} km/h")
+    details = ("\n" + " • ".join(extra)) if extra else ""
     if level == "high":
-        return f"It will rain {when} in {place}. Take an umbrella." + _e("☔")
+        return f"It will rain {when} in {place}. Take an umbrella." + _e("☔") + details
     if level == "medium":
-        return f"Small chance of rain {when} in {place}. Keep an umbrella with you." + _e("🌦️")
-    temp = _fmt(weather["current"].get("temperature_2m")) if (info["i"] == 0 and weather.get("current") and weather["current"].get("temperature_2m") is not None) else _fmt(info["tmax"])
+        return f"Small chance of rain {when} in {place}. Keep an umbrella with you." + _e("🌦️") + details
+    temp = _fmt(cur.get("temperature_2m")) if (info["i"] == 0 and cur.get("temperature_2m") is not None) else _fmt(info["tmax"])
     tmax = info["tmax"]
     if tmax is not None and tmax >= 34:
-        return f"Hot weather {when} in {place}, {temp}°C. Drink plenty of water." + _e("🥵")
+        return f"Hot weather {when} in {place}, {temp}°C. Drink plenty of water." + _e("🥵") + details
     if tmax is not None and tmax <= 16:
-        return f"Cold weather {when} in {place}, {temp}°C. Wear warm clothes." + _e("🧥")
-    return f"Good weather {when} in {place}, {temp}°C. No rain." + _e("☀️")
+        return f"Cold weather {when} in {place}, {temp}°C. Wear warm clothes." + _e("🧥") + details
+    return f"Good weather {when} in {place}, {temp}°C. No rain." + _e("☀️") + details
 
 
 def _general_multi(infos, place):

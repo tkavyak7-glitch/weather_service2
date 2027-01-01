@@ -200,7 +200,7 @@ def _general_single(info, place, weather):
         extra.append(f"తేమ {_fmt(cur['relative_humidity_2m'])}%")
     if info["i"] == 0 and cur.get("wind_speed_10m") is not None:
         extra.append(f"గాలి {_fmt(cur['wind_speed_10m'])} కి.మీ/గం")
-    details = (". " + ", ".join(extra) + ".") if extra else ""
+    details = ("\n" + " • ".join(extra)) if extra else ""
     if level == "high":
         return f"{place}లో {when} వర్షం పడుతుంది. గొడుగు తీసుకెళ్లండి{details}" + _e("☔")
     if level == "medium":

@@ -117,7 +117,8 @@ def _correct_spelling(word):
     word = _normalize_slang_greeting(word)
     if len(word) < 4 or word in _ALL_KEYWORDS or word in PROTECTED_WORDS:
         return word
-    match = difflib.get_close_matches(word, _FUZZY_KEYWORDS, n=1, cutoff=0.78)
+    cutoff = 0.72 if len(word) >= 6 else 0.78
+    match = difflib.get_close_matches(word, _FUZZY_KEYWORDS, n=1, cutoff=cutoff)
     return match[0] if match else word
 
 

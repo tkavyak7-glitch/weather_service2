@@ -339,24 +339,37 @@ async function loadDashboard(payload) {
   } catch (e) { dashMessage(networkErrorMessage()); return false; }
 }
 
-function useMyLocation(announce) {
+function useMyLocation(announce, userTriggered = false) {
   if (!navigator.geolocation) {
-    if (!current) dashMessage("This browser can't share location. Search a city instead.");
+    if (!current || userTriggered) dashMessage("This browser can't share location. Search a city instead.");
     return;
   }
-  if (!current) dashMessage("Finding the weather at your location…");
+  if (userTriggered) {
+    $("city").value = "";
+    dashMessage("Finding your current location…");
+  } else if (!current) {
+    dashMessage("Finding the weather at your location…");
+  }
   navigator.geolocation.getCurrentPosition(async pos => {
-    const ok = await loadDashboard({ lat: pos.coords.latitude, lon: pos.coords.longitude });
+    const ok = await loadDashboard({
+      lat: pos.coords.latitude,
+      lon: pos.coords.longitude,
+      forceFresh: true,
+    });
     if (ok && announce) addMessage(`I'm showing the weather for ${current.place} on the left. Ask me about rain, clothes, wind or other days!`, "bot");
-  }, () => {
-    if (!current) dashMessage("Location access is off. Search a city above, like 'Kothakota, Chittoor'.");
+  }, err => {
+    let msg = "Couldn't get your location right now. Please try again or search a city above.";
+    if (err && err.code === 1) msg = "Location permission is blocked. Allow location access in your browser settings, or search a city above.";
+    else if (err && err.code === 2) msg = "Location is unavailable right now. Check your device GPS/network, or search a city above.";
+    else if (err && err.code === 3) msg = "Location request timed out. Tap 'My location' to try again, or search a city above.";
+    if (userTriggered || !current) dashMessage(msg);
   },
-  { timeout: 4000, enableHighAccuracy: false, maximumAge: 600000 });
+  { timeout: 12000, enableHighAccuracy: true, maximumAge: 0 });
 }
 
 $("searchBtn").onclick = () => { const c = $("city").value.trim(); if (c) loadDashboard({ city: c }); };
 $("city").addEventListener("keydown", e => { if (e.key === "Enter") $("searchBtn").click(); });
-$("locBtn").onclick = () => useMyLocation(false);
+$("locBtn").onclick = () => useMyLocation(false, true);
 $("uC").onclick = () => { unit = "C"; $("uC").classList.add("on"); $("uF").classList.remove("on"); renderDash(); };
 $("uF").onclick = () => { unit = "F"; $("uF").classList.add("on"); $("uC").classList.remove("on"); renderDash(); };
 
@@ -382,7 +395,59 @@ let soundOn = false;          // the 🔊 / 🔇 button at the top of the chat
 const ASKS_SPEECH = /\b(speak|say it|read (it|this|aloud|out)|aloud|out loud|in voice|bolo|bolkar)\b|बोलो|बोलकर|మాట్లాడు|పలుకు/i;
 const ONLY_SPEAK = /^\s*(please\s+)?(speak|say it|read it|read aloud|read it aloud|speak it)(\s+please)?\s*[.!]?\s*$/i;
 
-const VOICE_STOP_RE = /^(?:ok(?:ay)?\s+)?(?:please\s+)?(?:stop(?:\s+(?:it|listening|speaking|talking|now|mic|voice))?|be\s+quiet|keep\s+quiet|quiet|pause|cancel|ruko|bas|aapu|ఆపు|ఆపండి|ఆపేయ్|ఆపేయండి|వద్దు|నిలిపివేయి|స్టాప్(?:\s*(?:చెయ్|చేయండి|ఇట్))?|நிறுத்து|நிறுத்துங்கள்|ஸ்டாப்|रुक|रोको|स्टॉप)(?:\s+please)?[.!?।]*$/i;
+const VOICE_STOP_RE = /^(?:ok(?:ay)?\s+)?(?:please\s+)?(?:st+o+p+|sta+p|s+top(?:\s+(?:it|listening|speaking|talking|now|mic|voice|please))?|be\s+quiet|keep\s+quiet|quiet|pause|cancel|ruko|bas|aapu|ఆపు|ఆపండి|ఆపేయ్|ఆపేయండి|వద్దు|నిలిపివేయి|స్టాప్(?:\s*(?:చెయ్|చేయండి|ఇట్|ప్లీజ్))?|நிறுத்து|நிறுத்துங்கள்|ஸ்டாப்|रुक|रोको|स्टॉप)(?:\s+please)?[.!?।,]*$/i;
+const VOICE_STOP_FAST_RE = /(?:^|\s)(?:st+o+p+|aapu|ruko|ఆపు|ఆపండి|ఆపేయ్|ఆపేయండి|స్టాప్|நிறுத்து|ஸ்டாப்|स्टॉप|रोको)(?:\s|$|[.!?,।])/i;
+function isVoiceStopCommand(text) {
+  const t = String(text || "").trim();
+  if (!t) return false;
+  if (VOICE_STOP_RE.test(t)) return true;
+  // Short spoken phrases like "hey stop it now" or "ok stop please"
+  if (t.split(/\s+/).length <= 5 && VOICE_STOP_FAST_RE.test(t)) return true;
+  return false;
+}
+const LANG_SWITCH_MAP = [
+  ["te", /\b(?:telugu|తెలుగు)\b/i],
+  ["ta", /\b(?:tamil|தமிழ்)\b/i],
+  ["hi", /\b(?:hindi|हिन्दी|हिंदी)\b/i],
+  ["kn", /\b(?:kannada|ಕನ್ನಡ)\b/i],
+  ["ml", /\b(?:malayalam|മലയാളം)\b/i],
+  ["bn", /\b(?:bengali|bangla|বাংলা)\b/i],
+  ["mr", /\b(?:marathi|मराठी)\b/i],
+  ["gu", /\b(?:gujarati|ગુજરાતી)\b/i],
+  ["pa", /\b(?:punjabi|ਪੰਜਾਬੀ)\b/i],
+  ["ur", /\b(?:urdu|اردو)\b/i],
+  ["en", /\b(?:english)\b/i],
+  ["es", /\b(?:spanish|español)\b/i],
+  ["fr", /\b(?:french|français)\b/i],
+  ["de", /\b(?:german|deutsch)\b/i],
+  ["pt", /\b(?:portuguese|português)\b/i],
+  ["it", /\b(?:italian|italiano)\b/i],
+  ["ru", /\b(?:russian|русский)\b/i],
+  ["ar", /\b(?:arabic|العربية)\b/i],
+  ["ja", /\b(?:japanese|日本語)\b/i],
+  ["ko", /\b(?:korean|한국어)\b/i],
+  ["zh", /\b(?:chinese|中文)\b/i],
+];
+const LANG_SWITCH_CONFIRM = {
+  en: "Okay, I switched to English. Ask me about the weather!",
+  te: "సరే, తెలుగులోకి మార్చాను. వాతావరణం గురించి అడగండి!",
+  ta: "சரி, தமிழுக்கு மாற்றிவிட்டேன். வானிலை பற்றி கேளுங்கள்!",
+  hi: "ठीक है, मैंने हिंदी में बदल दिया। मौसम के बारे में पूछिए!",
+  kn: "ಸರಿ, ಕನ್ನಡಕ್ಕೆ ಬದಲಾಯಿಸಿದ್ದೇನೆ. ಹವಾಮಾನದ ಬಗ್ಗೆ ಕೇಳಿ!",
+  ml: "ശരി, മലയാളത്തിലേക്ക് മാറ്റി. കാലാവസ്ഥയെക്കുറിച്ച് ചോദിക്കൂ!",
+};
+const LANG_SWITCH_CUE = /\b(?:i\s*am|i'm|im|speak\s+(?:in)?|say\s+(?:in)?|tell\s+(?:me\s+)?(?:in)?|talk\s+(?:in)?|reply\s+(?:in)?|answer\s+(?:in)?|switch\s+(?:to)?|change\s+(?:language\s+)?(?:to)?|use|in|only)\b/i;
+function detectLangSwitch(text) {
+  const t = String(text || "").trim();
+  if (!t || t.split(/\s+/).length > 7) return null;
+  for (const [code, re] of LANG_SWITCH_MAP) {
+    if (re.test(t) && (LANG_SWITCH_CUE.test(t) || t.split(/\s+/).length <= 2)) {
+      return code;
+    }
+  }
+  return null;
+}
+
 let isSubmitting = false;
 let lastVoiceText = "", lastVoiceAt = 0;
 
@@ -396,7 +461,7 @@ async function sendMessage(text, fromVoice = false, detectedLang = null, selecte
     lastVoiceText = cleanText.toLowerCase();
     lastVoiceAt = now;
   }
-  if ((fromVoice || voiceChatActive) && VOICE_STOP_RE.test(cleanText)) {
+  if ((fromVoice || voiceChatActive) && isVoiceStopCommand(cleanText)) {
     addMessage(cleanText, "user");
     disableAutoVoice();
     const isTelugu = /[\u0C00-\u0C7F]/.test(cleanText) || $("lang").value === "te";
@@ -409,6 +474,23 @@ async function sendMessage(text, fromVoice = false, detectedLang = null, selecte
     return;
   }
   addMessage(cleanText, "user");
+  const switchCode = detectLangSwitch(cleanText);
+  if (switchCode) {
+    $("lang").value = switchCode;
+    try { localStorage.setItem("micLang", switchCode); } catch (_) {}
+    const tag = speechTag(switchCode);
+    const labelName = $("lang").options[$("lang").selectedIndex].textContent;
+    const confirmText = LANG_SWITCH_CONFIRM[switchCode] || `Okay, switched to ${labelName}. Ask me about the weather!`;
+    addMessage(confirmText, "bot", tag);
+    if (fromVoice) {
+      await speak(confirmText, tag);
+      if (voiceChatActive && !isSpeaking) resumeVoiceChat();
+    } else if (voiceChatActive && !isSpeaking && !isSubmitting) {
+      stopVoiceListening(true);
+      resumeVoiceChat();
+    }
+    return;
+  }
   if (ONLY_SPEAK.test(cleanText)) {          // just "speak": read the last reply aloud
     const replies = chat.querySelectorAll(".msg.bot:not(.typing)");
     const last = replies[replies.length - 1];
@@ -436,8 +518,8 @@ async function sendMessage(text, fromVoice = false, detectedLang = null, selecte
       return;
     }
     const replyLang = data.speech_lang || speechTag(data.lang || selectedLang);
-    // Mic questions are answered aloud; typed questions are answered in text
-    const shouldSpeak = fromVoice || soundOn || ASKS_SPEECH.test(cleanText);   // speak only for mic questions, or if asked
+    // Spoken questions are answered aloud; typed questions are text-only (unless the user explicitly asks to speak)
+    const shouldSpeak = fromVoice || ASKS_SPEECH.test(cleanText);
     await setBotText(typing, data.reply, shouldSpeak, replyLang);
     if (Array.isArray(data.choices) && data.choices.length) {
       const box = el("div", "choice-list");
@@ -807,6 +889,13 @@ function startBrowserRecognition(mySession, selLang) {
     if (preview) {
       hadResult = true;
       if (noSpeechTimer) { clearTimeout(noSpeechTimer); noSpeechTimer = null; }
+      if (isVoiceStopCommand(preview)) {
+        // Stop immediately on "stop" without waiting for the silence timer
+        disableAutoVoice("Stopped listening.");
+        stopAllSpeech();
+        sendMessage(preview, true, selLang);
+        return;
+      }
       setVoiceBar(`🎤 "${preview}"`);
       resetSilenceSubmit();
     }
@@ -1070,8 +1159,21 @@ async function stopServerRecording(cancelled = false, mySession = voiceSessionId
   }
 }
 
+let langPrompted = false;
+let waitingForLangPick = false;
+
 $("lang").addEventListener("change", () => {
   try { localStorage.setItem("micLang", $("lang").value); } catch (_) {}
+  if (waitingForLangPick) {
+    waitingForLangPick = false;
+    langPrompted = true;
+    stopAllSpeech();
+    ensureAudioContext();
+    voiceChatActive = true;
+    mic.classList.add("on");
+    startVoiceListening();
+    return;
+  }
   if (voiceChatActive && !isSpeaking && !isSubmitting) {
     stopVoiceListening(true);
     resumeVoiceChat();
@@ -1084,6 +1186,18 @@ mic.onclick = () => {
     stopAllSpeech();
     return;
   }
+  if (!langPrompted && $("lang").value === "auto") {
+    langPrompted = true;
+    waitingForLangPick = true;
+    setVoiceBar("Please select your language above (or tap 🎤 again for Auto).");
+    const langSel = $("lang");
+    langSel.focus();
+    langSel.style.outline = "2px solid var(--user)";
+    setTimeout(() => { langSel.style.outline = ""; }, 2500);
+    speak("Please select your language.", "en-IN");
+    return;
+  }
+  waitingForLangPick = false;
   stopAllSpeech();
   ensureAudioContext();   // unlock/resume synchronously inside user click gesture (mobile Safari/Chrome)
   soundOn = true;
@@ -1094,15 +1208,19 @@ mic.onclick = () => {
 };
 $("voiceOn").addEventListener("change", e => { if (!e.target.checked) stopAllSpeech(); });
 
+// Automatically stop listening as soon as the user starts typing
+input.addEventListener("input", () => {
+  if (input.value.trim().length > 0 && (voiceChatActive || listening || recordingWav || startingMic)) {
+    disableAutoVoice();
+    stopAllSpeech();
+  }
+});
+
 // remember the chosen language for next time
 try { const l = localStorage.getItem("micLang"); if (l) $("lang").value = l; } catch (_) {}
 
 /* ======================= start ======================= */
 addMessage("Hi! I'm your weather buddy 👋 Ask me about the weather in any city or village.", "bot");
-try {
-  const d = JSON.parse(localStorage.getItem("wx:last"));
-  if (d) { current = d; renderDash(); }
-} catch (_) {}
 useMyLocation(true);
 </script>
 <!-- ============ weather picture for the top card (added; code above is unchanged) ============ -->
@@ -1737,15 +1855,18 @@ useMyLocation(true);
     const mine = ++latest;
     const key = "wx:" + (payload.city ? payload.city.toLowerCase()
       : (+payload.lat).toFixed(3) + "," + (+payload.lon).toFixed(3));
+    const forceFresh = !!payload.forceFresh;
     let saved = null;
-    try { saved = JSON.parse(localStorage.getItem(key)); } catch (_) {}
+    if (!forceFresh) {
+      try { saved = JSON.parse(localStorage.getItem(key)); } catch (_) {}
+    }
     const show = data => {
       current = payload.place ? { ...data, place: payload.place } : data;
       renderDash();
     };
     if (saved) show(saved.data);               // appears instantly
-    else if (!current || payload.city) dashMessage("Loading weather…");
-    if (saved && Date.now() - saved.time < FRESH) return true;
+    else if (forceFresh || !current || payload.city) dashMessage("Loading weather…");
+    if (!forceFresh && saved && Date.now() - saved.time < FRESH) return true;
 
     try {
       let spot, d;

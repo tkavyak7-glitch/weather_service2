@@ -378,7 +378,7 @@ let soundOn = false;          // the 🔊 / 🔇 button at the top of the chat
 const ASKS_SPEECH = /\b(speak|say it|read (it|this|aloud|out)|aloud|out loud|in voice|bolo|bolkar)\b|बोलो|बोलकर|మాట్లాడు|పలుకు/i;
 const ONLY_SPEAK = /^\s*(please\s+)?(speak|say it|read it|read aloud|read it aloud|speak it)(\s+please)?\s*[.!]?\s*$/i;
 
-const VOICE_STOP_RE = /^(?:ok(?:ay)?\s+)?(?:please\s+)?(?:stop(?:\s+(?:it|listening|speaking|talking|now|mic|voice))?|be\s+quiet|keep\s+quiet|quiet|pause|cancel|ruko|bas|aapu|ఆపు|ఆపండి|ఆపేయ్|ఆపేయండి|వద్దు|నిలిపివేయి)(?:\s+please)?[.!?।]*$/i;
+const VOICE_STOP_RE = /^(?:ok(?:ay)?\s+)?(?:please\s+)?(?:stop(?:\s+(?:it|listening|speaking|talking|now|mic|voice))?|be\s+quiet|keep\s+quiet|quiet|pause|cancel|ruko|bas|aapu|ఆపు|ఆపండి|ఆపేయ్|ఆపేయండి|వద్దు|నిలిపివేయి|స్టాప్(?:\s*(?:చెయ్|చేయండి|ఇట్))?|நிறுத்து|நிறுத்துங்கள்|ஸ்டாப்|रुक|रोको|स्टॉप)(?:\s+please)?[.!?।]*$/i;
 let isSubmitting = false;
 let lastVoiceText = "", lastVoiceAt = 0;
 
@@ -1084,12 +1084,6 @@ try {
   const d = JSON.parse(localStorage.getItem("wx:last"));
   if (d) { current = d; renderDash(); }
 } catch (_) {}
-if (!current) {
-  // First visit: show a fast default dashboard immediately while GPS resolves
-  setTimeout(() => {
-    if (!current) loadDashboard({ lat: 17.385, lon: 78.4867, place: "Hyderabad, Telangana" });
-  }, 0);
-}
 useMyLocation(true);
 </script>
 <!-- ============ weather picture for the top card (added; code above is unchanged) ============ -->
@@ -1557,9 +1551,10 @@ useMyLocation(true);
     .chat-hint .bubble { background:var(--panel); color:var(--text); border:1px solid var(--line);
                          border-radius:12px; padding:5px 10px; font-size:12.5px; font-weight:600;
                          box-shadow:0 4px 14px rgba(0,0,0,.18); white-space:nowrap; }
-    .chat-hint .robot { width:38px; height:38px; margin-right:10px; display:inline-block;
-                        animation:robot-bob 1.8s ease-in-out infinite; filter:drop-shadow(0 3px 6px rgba(0,0,0,.22)); }
+    .chat-hint .robot { width:68px; height:84px; margin-right:-5px; display:inline-block;
+                        animation:robot-bob 1.8s ease-in-out infinite; filter:drop-shadow(0 4px 8px rgba(0,0,0,.25)); }
     .chat-hint .robot .eye { transform-box:fill-box; transform-origin:center; animation:robot-blink 3.2s infinite; }
+    .chat-hint .robot .arm-wave { transform-box:fill-box; transform-origin:15% 85%; animation:robot-wave 1.8s ease-in-out infinite; }
     .chat-hint.hide { display:none; }
     @keyframes robot-bob {
       0%, 100% { transform:translateY(0); }
@@ -1569,8 +1564,14 @@ useMyLocation(true);
       0%, 88%, 94%, 100% { transform:scaleY(1); }
       91% { transform:scaleY(0.1); }
     }
+    @keyframes robot-wave {
+      0%, 100% { transform:rotate(0deg); }
+      25% { transform:rotate(-18deg); }
+      50% { transform:rotate(8deg); }
+      75% { transform:rotate(-14deg); }
+    }
     .chat-close { display:inline-block; margin-left:auto; }
-    .dash { padding-bottom:130px !important; }
+    .dash { padding-bottom:170px !important; }
   }
 </style>
 <script>
@@ -1583,16 +1584,31 @@ useMyLocation(true);
   const robot = document.createElement("span");
   robot.className = "robot";
   robot.setAttribute("aria-hidden", "true");
-  robot.innerHTML = `<svg viewBox="0 0 64 64" width="38" height="38" xmlns="http://www.w3.org/2000/svg">
-    <line x1="32" y1="6" x2="32" y2="15" stroke="#2f80ed" stroke-width="4" stroke-linecap="round"/>
-    <circle cx="32" cy="6" r="4" fill="#ff9f1c"/>
-    <rect x="6" y="29" width="6" height="14" rx="3" fill="#2f80ed"/>
-    <rect x="52" y="29" width="6" height="14" rx="3" fill="#2f80ed"/>
-    <rect x="11" y="16" width="42" height="36" rx="11" fill="#e8eef6" stroke="#2f80ed" stroke-width="3.5"/>
-    <rect x="18" y="24" width="28" height="18" rx="6" fill="#16233a"/>
-    <circle class="eye" cx="26" cy="33" r="3.6" fill="#4cc9f0"/>
-    <circle class="eye" cx="38" cy="33" r="3.6" fill="#4cc9f0"/>
-    <path d="M25 46 Q32 50 39 46" fill="none" stroke="#16233a" stroke-width="2.6" stroke-linecap="round"/>
+  robot.innerHTML = `<svg viewBox="0 0 80 100" width="68" height="84" xmlns="http://www.w3.org/2000/svg">
+    <line x1="40" y1="5" x2="40" y2="14" stroke="#2f80ed" stroke-width="4" stroke-linecap="round"/>
+    <circle cx="40" cy="5" r="4" fill="#ff9f1c"/>
+    <rect x="14" y="27" width="6" height="12" rx="3" fill="#2f80ed"/>
+    <rect x="60" y="27" width="6" height="12" rx="3" fill="#2f80ed"/>
+    <rect x="19" y="14" width="42" height="34" rx="11" fill="#e8eef6" stroke="#2f80ed" stroke-width="3.5"/>
+    <rect x="26" y="22" width="28" height="16" rx="6" fill="#16233a"/>
+    <circle class="eye" cx="34" cy="30" r="3.4" fill="#4cc9f0"/>
+    <circle class="eye" cx="46" cy="30" r="3.4" fill="#4cc9f0"/>
+    <path d="M33 42 Q40 46 47 42" fill="none" stroke="#16233a" stroke-width="2.4" stroke-linecap="round"/>
+    <rect x="36" y="48" width="8" height="5" rx="2" fill="#2f80ed"/>
+    <rect x="23" y="53" width="34" height="27" rx="8" fill="#e8eef6" stroke="#2f80ed" stroke-width="3.5"/>
+    <circle cx="40" cy="66" r="5" fill="#4cc9f0" stroke="#16233a" stroke-width="2"/>
+    <g>
+      <rect x="9" y="55" width="12" height="8" rx="4" fill="#2f80ed" transform="rotate(-18 15 59)"/>
+      <circle cx="8" cy="61" r="4.5" fill="#ff9f1c"/>
+    </g>
+    <g class="arm-wave">
+      <rect x="59" y="49" width="13" height="8" rx="4" fill="#2f80ed" transform="rotate(-38 62 56)"/>
+      <circle cx="71" cy="46" r="4.5" fill="#ff9f1c"/>
+    </g>
+    <rect x="28" y="80" width="9" height="13" rx="4" fill="#2f80ed"/>
+    <rect x="43" y="80" width="9" height="13" rx="4" fill="#2f80ed"/>
+    <rect x="25" y="90" width="14" height="6" rx="3" fill="#16233a"/>
+    <rect x="41" y="90" width="14" height="6" rx="3" fill="#16233a"/>
   </svg>`;
   hint.append(el("span", "bubble", "Ask about weather"), robot);
   open.type = close.type = "button";
@@ -1602,12 +1618,25 @@ useMyLocation(true);
     hint.classList.add("hide");
     chat.scrollTop = chat.scrollHeight;
   };
-  open.onclick = openChat;
-  hint.onclick = openChat;
-  close.onclick = () => {
+  const closeChat = () => {
     panel.classList.remove("open");
     hint.classList.remove("hide");
   };
+  open.onclick = openChat;
+  hint.onclick = openChat;
+  close.onclick = closeChat;
+  let sx = 0, sy = 0;
+  panel.addEventListener("touchstart", e => {
+    if (!panel.classList.contains("open")) return;
+    sx = e.touches[0].clientX;
+    sy = e.touches[0].clientY;
+  }, { passive: true });
+  panel.addEventListener("touchend", e => {
+    if (!panel.classList.contains("open")) return;
+    const dx = e.changedTouches[0].clientX - sx;
+    const dy = e.changedTouches[0].clientY - sy;
+    if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.4) closeChat();
+  }, { passive: true });
   document.querySelector(".chat-head h2").after(close);
   document.body.append(hint, open);
 })();

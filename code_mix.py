@@ -89,9 +89,9 @@ _MARKERS = {
     ),
     "kn": (
         r"\bivattu\b", r"\bivathu\b", r"\bnaale\b", r"\bnaaleg\b", r"\bnaadiddu\b",
-        r"\bmale\b", r"\bchatri\b", r"\bhavamana\b", r"\bhege\b", r"\bhegide\b", r"\bhegidda\b", r"\bide\b",
+        r"\bmale\b", r"\bchatri\b", r"\bhavamana\b", r"\bhege\b", r"\bhegide\b", r"\bhegire\b", r"\bhegidda\b", r"\bide\b",
         r"\bgudugu\b", r"\bminchu\b", r"\bthevamsha\b", r"\bmoda\b",
-        r"\bbarutta\b", r"\bbaruthe\b", r"\bnalli\b", r"\b[a-z]{3,}\s+(?:n)?alli\b", r"\bnamaskara\b",
+        r"\bbarutta\b", r"\bbaruthe\b", r"\bnalli\b", r"\b[a-z]{3,}\s+(?:n|h)?alli\b", r"\bnamaskara\b",
     ),
     "ml": (
         r"\binnu\b", r"\bnaale\b", r"\bnaalathe\b", r"\bmazha\b", r"\bkuda\b",
@@ -117,7 +117,7 @@ _POSTPOSITIONS = {
     "te": (r"\bloni\b", r"\blo\b"),
     "hi": (r"\bmein\b", r"\bme\b", r"\bmai\b"),
     "ta": (r"\blirundhu\b", r"\bla\b", r"\blai\b"),
-    "kn": (r"\bnalli\b", r"\balli\b"),
+    "kn": (r"\bnalli\b", r"\bhalli\b", r"\balli\b"),
     "ml": (r"\bil\b", r"\bilo\b"),
 }
 
@@ -192,7 +192,7 @@ _WORD_MAP = {
         (r"\bgaali\b", " wind "),
         (r"\bhavamana\b", " weather "),
         (r"\bnamaskara\b", " hello "),
-        (r"\b(?:hege|hegide|hegidda|ide|barutta|baruthe|heli|beka)\b", " "),
+        (r"\b(?:hege|hegide|hegire|hegidda|ide|barutta|baruthe|heli|beka)\b", " "),
     ),
     "ml": (
         (r"\binnu\b", " today "),
@@ -249,8 +249,8 @@ def detect_codemix(text):
         m = re.search(r"\b([a-z]{3,})\s+la\b", lowered)
         if not m or m.group(1) in _NON_CITY:
             return None
-    if best_lang == "kn" and best_hits == 1 and re.search(r"\b(?:n)?alli\b", lowered):
-        m = re.search(r"\b([a-z]{3,})\s+(?:n)?alli\b", lowered)
+    if best_lang == "kn" and best_hits == 1 and re.search(r"\b(?:n|h)?alli\b", lowered):
+        m = re.search(r"\b([a-z]{3,})\s+(?:n|h)?alli\b", lowered)
         if not m or m.group(1) in _NON_CITY:
             return None
     if best_lang == "ml" and best_hits == 1 and re.search(r"\bil\b", lowered):

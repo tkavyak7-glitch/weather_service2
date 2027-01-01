@@ -1750,9 +1750,40 @@ useMyLocation(true);
   hint.append(el("span", "bubble", "Ask about weather"), robot);
   open.type = close.type = "button";
   open.setAttribute("aria-label", "Open chatbot"); close.setAttribute("aria-label", "Close chatbot");
+  let firstLangAsked = false;
+  function askLanguageFirstTime() {
+    if (firstLangAsked) return;
+    let savedLang = null;
+    try { savedLang = localStorage.getItem("micLang"); } catch (_) {}
+    if (savedLang && savedLang !== "auto") return;
+    firstLangAsked = true;
+    const msg = addMessage("Please select your preferred language:", "bot", "en-IN");
+    const box = el("div", "choice-list");
+    [["en", "English"], ["te", "తెలుగు (Telugu)"], ["hi", "हिन्दी (Hindi)"],
+     ["ta", "தமிழ் (Tamil)"], ["kn", "ಕನ್ನಡ (Kannada)"], ["ml", "മലയാളം (Malayalam)"]].forEach(([code, label]) => {
+      const btn = el("button", "choice-btn", label);
+      btn.type = "button";
+      btn.onclick = () => {
+        $("lang").value = code;
+        try { localStorage.setItem("micLang", code); } catch (_) {}
+        langPrompted = true;
+        box.remove();
+        const tag = speechTag(code);
+        const confirmText = LANG_SWITCH_CONFIRM[code] || `Okay, switched to ${label}. Ask me about the weather!`;
+        addMessage(confirmText, "bot", tag);
+      };
+      box.appendChild(btn);
+    });
+    msg.appendChild(box);
+    chat.scrollTop = chat.scrollHeight;
+  }
+  // On desktop, ask immediately on first visit
+  if (window.innerWidth > 600) askLanguageFirstTime();
+
   const openChat = () => {
     panel.classList.add("open");
     hint.classList.add("hide");
+    askLanguageFirstTime();
     chat.scrollTop = chat.scrollHeight;
   };
   const closeChat = () => {

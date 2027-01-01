@@ -378,29 +378,46 @@ let soundOn = false;          // the 🔊 / 🔇 button at the top of the chat
 const ASKS_SPEECH = /\b(speak|say it|read (it|this|aloud|out)|aloud|out loud|in voice|bolo|bolkar)\b|बोलो|बोलकर|మాట్లాడు|పలుకు/i;
 const ONLY_SPEAK = /^\s*(please\s+)?(speak|say it|read it|read aloud|read it aloud|speak it)(\s+please)?\s*[.!]?\s*$/i;
 
-const VOICE_STOP_RE = /^(?:ok(?:ay)?\s+)?(?:please\s+)?(?:stop(?:\s+(?:it|listening|speaking|talking|now|mic))?|be\s+quiet|keep\s+quiet|quiet|pause|cancel|ruko|bas|aapu)(?:\s+please)?[.!?]*$/i;
+const VOICE_STOP_RE = /^(?:ok(?:ay)?\s+)?(?:please\s+)?(?:stop(?:\s+(?:it|listening|speaking|talking|now|mic|voice))?|be\s+quiet|keep\s+quiet|quiet|pause|cancel|ruko|bas|aapu|ఆపు|ఆపండి|ఆపేయ్|ఆపేయండి|వద్దు|నిలిపివేయి)(?:\s+please)?[.!?।]*$/i;
+let isSubmitting = false;
+let lastVoiceText = "", lastVoiceAt = 0;
 
 async function sendMessage(text, fromVoice = false, detectedLang = null) {
-  addMessage(text, "user");
-  if ((fromVoice || voiceChatActive) && VOICE_STOP_RE.test(text.trim())) {
-    voiceChatActive = false;
-    mic.classList.remove("on");
-    stopVoiceListening();
-    const calmReply = "Okay, I'll stay calm and quiet. Tell me whenever you need anything!";
-    addMessage(calmReply, "bot", "en-IN");
-    await speak(calmReply, "en-IN");
+  const cleanText = String(text || "").trim();
+  if (!cleanText) return;
+  if (fromVoice) {
+    const now = Date.now();
+    if (isSubmitting) return;
+    if (cleanText.toLowerCase() === lastVoiceText && now - lastVoiceAt < 2500) return;
+    lastVoiceText = cleanText.toLowerCase();
+    lastVoiceAt = now;
+  }
+  if ((fromVoice || voiceChatActive) && VOICE_STOP_RE.test(cleanText)) {
+    addMessage(cleanText, "user");
+    disableAutoVoice();
+    const isTelugu = /[\u0C00-\u0C7F]/.test(cleanText) || $("lang").value === "te";
+    const calmReply = isTelugu
+      ? "సరే, నేను వినడం ఆపేశాను. మీకు మళ్ళీ అవసరమైనప్పుడు మైక్ నొక్కండి!"
+      : "Okay, I stopped listening. Tap the mic whenever you need me!";
+    const calmLang = isTelugu ? "te-IN" : "en-IN";
+    addMessage(calmReply, "bot", calmLang);
+    await speak(calmReply, calmLang);
     return;
   }
-  if (ONLY_SPEAK.test(text)) {          // just "speak": read the last reply aloud
+  addMessage(cleanText, "user");
+  if (ONLY_SPEAK.test(cleanText)) {          // just "speak": read the last reply aloud
     const replies = chat.querySelectorAll(".msg.bot:not(.typing)");
     const last = replies[replies.length - 1];
     if (last) { await speak(last.firstChild.textContent); return; }
   }
+  if (fromVoice || voiceChatActive) stopVoiceListening(true);
+  isSubmitting = true;
   const typing = addMessage("Checking…", "bot typing");
   send.disabled = true;
+  let shouldResume = false;
   try {
     const selectedLang = detectedLang || $("lang").value;
-    const body = { message: text, lang: selectedLang };
+    const body = { message: cleanText, lang: selectedLang };
     if (current) {                       // questions like "tomorrow?" use the city on screen
       body.location = { name: current.place.split(",")[0], latitude: current.latitude,
                         longitude: current.longitude, full_name: current.place };
@@ -410,22 +427,23 @@ async function sendMessage(text, fromVoice = false, detectedLang = null) {
     const data = await res.json();
     if (!res.ok || !data.reply) {
       setBotText(typing, (data && data.error) || "Something went wrong. Please try again.", false);
+      shouldResume = voiceChatActive;
       return;
     }
     const replyLang = data.speech_lang || speechTag(data.lang || selectedLang);
     // Mic questions are answered aloud; typed questions are answered in text
-    const shouldSpeak = fromVoice || soundOn || ASKS_SPEECH.test(text);   // speak only for mic questions, or if asked
+    const shouldSpeak = fromVoice || soundOn || ASKS_SPEECH.test(cleanText);   // speak only for mic questions, or if asked
     await setBotText(typing, data.reply, shouldSpeak, replyLang);
-    // chat moved to another place -> update the dashboard too
-    const loc = data.location;
-    if (loc && (!current || loc.full_name !== current.place)) {
-      loadDashboard({ lat: loc.latitude, lon: loc.longitude, place: loc.full_name });
-    }
+    shouldResume = voiceChatActive;
   } catch (e) {
     typing.className = "msg bot"; typing.textContent = networkErrorMessage();
+    shouldResume = voiceChatActive;
   } finally {
-    send.disabled = false; input.focus(); chat.scrollTop = chat.scrollHeight;
-    if (voiceChatActive) resumeVoiceChat();
+    isSubmitting = false;
+    send.disabled = false;
+    if (!fromVoice && !voiceChatActive) input.focus();
+    chat.scrollTop = chat.scrollHeight;
+    if (shouldResume && voiceChatActive && !isSpeaking) resumeVoiceChat();
   }
 }
 
@@ -489,9 +507,11 @@ let cachedVoices = [];
 let currentAudio = null;
 let currentAudioUrl = null;
 let ttsRequestId = 0;
+let isSpeaking = false;
 
 function stopAllSpeech() {
   ttsRequestId++;
+  isSpeaking = false;
   if (currentAudio) {
     try { currentAudio.pause(); currentAudio.currentTime = 0; } catch (_) {}
     currentAudio = null;
@@ -501,7 +521,7 @@ function stopAllSpeech() {
     currentAudioUrl = null;
   }
   if (synth) synth.cancel();
-  setVoiceBar("");
+  if (!listening && !recordingWav && !startingMic) setVoiceBar("");
 }
 
 function refreshVoices() {
@@ -536,24 +556,37 @@ function speakable(t) {                 // make English text pleasant to hear
 function speakWithBrowser(text, tag) {
   if (!synth || !text) return Promise.resolve();
   return new Promise(resolve => {
+    let settled = false;
     const base = tag.split("-")[0].toLowerCase();
     const body = base === "en" ? speakable(text) : stripEmoji(text).replace(/[•]/g, ", ");
+    const safetyMs = Math.max(4000, Math.min(25000, body.length * 140));
+    const timer = setTimeout(() => done(), safetyMs);
+    const done = () => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      isSpeaking = false;
+      setVoiceBar("");
+      resolve();
+    };
     const u = new SpeechSynthesisUtterance(body);
     u.lang = tag;
     u.rate = 0.95; u.pitch = 1.1;
     const v = pickVoice(tag);
     if (v) u.voice = v;
-    const done = () => { setVoiceBar(""); resolve(); };
+    isSpeaking = true;
     u.onstart = () => setVoiceBar(`🔊 Speaking (${tag})…`, "speaking");
     u.onend = done;
     u.onerror = done;
-    synth.speak(u);
+    try { synth.speak(u); } catch (_) { done(); }
   });
 }
 async function speak(text, langHint) {
   if (!text) return;
+  stopVoiceListening(true);   // never listen while speaking (prevents self-recognition & mic conflicts)
   stopAllSpeech();
   const myId = ttsRequestId;
+  isSpeaking = true;
   const tag = speechTag(langHint || detectScriptTag(text) || $("lang").value);
   const base = tag.split("-")[0].toLowerCase();
 
@@ -573,7 +606,13 @@ async function speak(text, langHint) {
     currentAudioUrl = URL.createObjectURL(blob);
     currentAudio = new Audio(currentAudioUrl);
     await new Promise(resolve => {
-      const done = () => { if (myId === ttsRequestId) stopAllSpeech(); resolve(); };
+      let settled = false;
+      const done = () => {
+        if (settled) return;
+        settled = true;
+        if (myId === ttsRequestId) stopAllSpeech();
+        resolve();
+      };
       currentAudio.onended = done;
       currentAudio.onerror = done;
       currentAudio.play().catch(done);
@@ -583,6 +622,8 @@ async function speak(text, langHint) {
     if (myId !== ttsRequestId) return;
     // Fallback to browser TTS if server TTS fails or autoplay is blocked
     await speakWithBrowser(text, tag);
+  } finally {
+    if (myId === ttsRequestId) isSpeaking = false;
   }
 }
 function dashSummary() {
@@ -597,35 +638,231 @@ function dashSummary() {
 
 const mic = $("mic");
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-let rec = null, listening = false, voiceChatActive = false;
-let useServerStt = !SR;
-let recCtx = null, recStream = null, recProcessor = null, recSource = null, recChunks = [], recTimer = null, recordingWav = false;
-let vadSpoken = false, vadSilenceTimer = null;
+const NO_SPEECH_TIMEOUT_MS = 5000;   // turn off mic if nobody speaks for 5s
+const SILENCE_SUBMIT_MS = 1400;      // detect end of speech within 1–2s and submit
+const MAX_RECORD_MS = 12000;         // safety cap for server WAV recording
+const RESUME_DELAY_MS = 300;         // brief gap after TTS finishes before resuming
 
-function stopVoiceListening() {
+let rec = null, listening = false, voiceChatActive = false;
+let startingMic = false, voiceSessionId = 0;
+let useServerStt = !SR;
+let sharedAudioCtx = null;
+let recStream = null, recProcessor = null, recSource = null, recChunks = [], recTimer = null, recordingWav = false;
+let vadSpoken = false, vadSilenceTimer = null, noSpeechTimer = null, resumeTimer = null;
+let vadNoiseFloor = 0.008, vadFrameCount = 0;
+let sttAbortController = null;
+
+function clearVoiceTimers() {
+  if (noSpeechTimer) { clearTimeout(noSpeechTimer); noSpeechTimer = null; }
   if (vadSilenceTimer) { clearTimeout(vadSilenceTimer); vadSilenceTimer = null; }
   if (recTimer) { clearTimeout(recTimer); recTimer = null; }
+  if (resumeTimer) { clearTimeout(resumeTimer); resumeTimer = null; }
+}
+
+function ensureAudioContext() {
+  const AC = window.AudioContext || window.webkitAudioContext;
+  if (!AC) return null;
+  if (!sharedAudioCtx || sharedAudioCtx.state === "closed") {
+    sharedAudioCtx = new AC();
+  }
+  if (sharedAudioCtx.state === "suspended") {
+    sharedAudioCtx.resume().catch(() => {});
+  }
+  return sharedAudioCtx;
+}
+
+function stopVoiceListening(keepAutoMode = false) {
+  voiceSessionId++;
+  clearVoiceTimers();
+  startingMic = false;
+  if (sttAbortController) {
+    try { sttAbortController.abort(); } catch (_) {}
+    sttAbortController = null;
+  }
   if (recordingWav) stopServerRecording(true);
-  if (rec && listening) { try { rec.abort(); } catch (_) {} }
+  if (rec) {
+    const oldRec = rec;
+    rec = null;
+    oldRec.onstart = oldRec.onresult = oldRec.onend = oldRec.onerror = null;
+    try { oldRec.abort(); } catch (_) {}
+  }
   listening = false;
-  if (!voiceChatActive) mic.classList.remove("on");
+  if (!keepAutoMode) {
+    voiceChatActive = false;
+    mic.classList.remove("on");
+  }
+}
+
+function disableAutoVoice(reasonMsg = "") {
+  stopVoiceListening(false);
+  if (reasonMsg) {
+    setVoiceBar(reasonMsg);
+    const barMsg = reasonMsg;
+    setTimeout(() => {
+      if (!voiceChatActive && voiceBar.textContent === barMsg) setVoiceBar("");
+    }, 3000);
+  } else if (!isSpeaking) {
+    setVoiceBar("");
+  }
 }
 
 function resumeVoiceChat() {
-  if (!voiceChatActive) return;
-  setTimeout(() => {
-    if (voiceChatActive && !listening && !recordingWav) startVoiceListening();
-  }, 250);
+  if (!voiceChatActive || isSpeaking || isSubmitting) return;
+  if (resumeTimer) clearTimeout(resumeTimer);
+  resumeTimer = setTimeout(() => {
+    resumeTimer = null;
+    if (voiceChatActive && !isSpeaking && !isSubmitting && !listening && !recordingWav && !startingMic) {
+      startVoiceListening();
+    }
+  }, RESUME_DELAY_MS);
 }
 
 function startVoiceListening() {
-  if (useServerStt || !rec || $("lang").value === "auto") {
-    startServerRecording();
+  if (!voiceChatActive || isSpeaking || isSubmitting || listening || recordingWav || startingMic) return;
+  stopVoiceListening(true);
+  const mySession = voiceSessionId;
+  const selLang = $("lang").value;
+  if (useServerStt || !SR || selLang === "auto") {
+    startServerRecording(mySession);
     return;
   }
-  stopAllSpeech();
-  rec.lang = speechTag($("lang").value);
-  try { rec.start(); } catch (err) { useServerStt = true; startServerRecording(); }
+  startBrowserRecognition(mySession, selLang);
+}
+
+function startBrowserRecognition(mySession, selLang) {
+  let instance;
+  try {
+    instance = new SR();
+  } catch (_) {
+    useServerStt = true;
+    startServerRecording(mySession);
+    return;
+  }
+  rec = instance;
+  const targetLang = speechTag(selLang);
+  instance.lang = targetLang;
+  instance.interimResults = true;
+  instance.maxAlternatives = 1;
+  instance.continuous = false;
+
+  let finalTranscript = "";
+  let interimTranscript = "";
+  let hadResult = false;
+  let hadNetworkError = false;
+  let ended = false;
+
+  const finishNoSpeech = () => {
+    if (mySession !== voiceSessionId || ended || hadResult) return;
+    disableAutoVoice("No speech detected. Microphone turned off.");
+  };
+
+  const resetSilenceSubmit = () => {
+    if (vadSilenceTimer) clearTimeout(vadSilenceTimer);
+    vadSilenceTimer = setTimeout(() => {
+      vadSilenceTimer = null;
+      if (mySession !== voiceSessionId || ended) return;
+      try { instance.stop(); } catch (_) {}
+    }, SILENCE_SUBMIT_MS);
+  };
+
+  instance.onstart = () => {
+    if (mySession !== voiceSessionId) { try { instance.abort(); } catch (_) {} return; }
+    listening = true;
+    mic.classList.add("on");
+    const labelText = $("lang").options[$("lang").selectedIndex].textContent;
+    setVoiceBar(`🎤 Listening in ${labelText}… speak now (say "stop" to pause).`);
+    if (noSpeechTimer) clearTimeout(noSpeechTimer);
+    noSpeechTimer = setTimeout(finishNoSpeech, NO_SPEECH_TIMEOUT_MS);
+  };
+
+  instance.onresult = e => {
+    if (mySession !== voiceSessionId) return;
+    let interim = "";
+    for (let i = e.resultIndex; i < e.results.length; i++) {
+      const part = e.results[i][0].transcript;
+      if (e.results[i].isFinal) finalTranscript += part + " ";
+      else interim += part;
+    }
+    interimTranscript = interim;
+    const preview = (finalTranscript + interimTranscript).trim();
+    if (preview) {
+      hadResult = true;
+      if (noSpeechTimer) { clearTimeout(noSpeechTimer); noSpeechTimer = null; }
+      setVoiceBar(`🎤 "${preview}"`);
+      resetSilenceSubmit();
+    }
+  };
+
+  instance.onend = () => {
+    if (ended) return;
+    ended = true;
+    if (mySession !== voiceSessionId) return;
+    clearVoiceTimers();
+    listening = false;
+    rec = null;
+    if (hadNetworkError) return;
+    const spoken = (finalTranscript + interimTranscript).trim();
+    if (spoken) {
+      setVoiceBar("");
+      sendMessage(spoken, true, selLang);
+    } else {
+      // Nobody spoke — turn off microphone instead of listening continuously
+      disableAutoVoice("No speech detected. Microphone turned off.");
+    }
+  };
+
+  instance.onerror = e => {
+    if (mySession !== voiceSessionId) return;
+    if (e.error === "network") {
+      // Built-in/embedded browsers often lack Google's Web Speech key and fire 'network'.
+      // Automatically switch to server-side WAV transcription for seamless mic input.
+      hadNetworkError = true;
+      clearVoiceTimers();
+      listening = false;
+      rec = null;
+      useServerStt = true;
+      setVoiceBar("");
+      startServerRecording(mySession);
+      return;
+    }
+    if (e.error === "aborted") {
+      ended = true;
+      listening = false;
+      rec = null;
+      clearVoiceTimers();
+      return;
+    }
+    if (e.error === "no-speech") {
+      ended = true;
+      listening = false;
+      rec = null;
+      clearVoiceTimers();
+      disableAutoVoice("No speech detected. Microphone turned off.");
+      return;
+    }
+    ended = true;
+    disableAutoVoice("");
+    const msg = {
+      "not-allowed": "The microphone is blocked. Click the lock icon near the address bar and allow the microphone.",
+      "service-not-allowed": "Voice recognition is blocked by browser settings.",
+      "audio-capture": "No microphone was detected on this device.",
+    }[e.error];
+    if (msg) addMessage(msg, "bot", "en-IN");
+  };
+
+  try {
+    instance.start();
+  } catch (err) {
+    // Only fall back to server STT if native recognition truly cannot start; avoid locking out SR on InvalidStateError
+    rec = null;
+    listening = false;
+    if (err && err.name === "InvalidStateError") {
+      disableAutoVoice("Microphone was busy. Tap 🎤 to try again.");
+      return;
+    }
+    useServerStt = true;
+    startServerRecording(mySession);
+  }
 }
 
 function encodeWav16k(floatChunks, inputRate) {
@@ -660,76 +897,121 @@ function encodeWav16k(floatChunks, inputRate) {
   return new Blob([buf], { type: "audio/wav" });
 }
 
-async function startServerRecording() {
+async function startServerRecording(mySession = voiceSessionId) {
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-    voiceChatActive = false;
-    mic.classList.remove("on");
-    addMessage("This browser cannot access the microphone. Try opening http://127.0.0.1:5000 in Chrome or Edge.", "bot", "en-IN");
+    disableAutoVoice("");
+    addMessage("This browser cannot access the microphone. Try opening the app over HTTPS (or http://127.0.0.1:5000) in Chrome, Edge, or Safari.", "bot", "en-IN");
     return;
   }
-  stopAllSpeech();
+  startingMic = true;
+  let stream;
   try {
-    recStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    stream = await navigator.mediaDevices.getUserMedia({
+      audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
+    });
   } catch (err) {
-    voiceChatActive = false;
-    mic.classList.remove("on");
+    startingMic = false;
+    if (mySession !== voiceSessionId) return;
+    disableAutoVoice("");
     addMessage("The microphone is blocked. Allow microphone permission for this page and try again.", "bot", "en-IN");
     return;
   }
-  const AC = window.AudioContext || window.webkitAudioContext;
-  recCtx = new AC();
-  recSource = recCtx.createMediaStreamSource(recStream);
-  recProcessor = recCtx.createScriptProcessor(4096, 1, 1);
+  startingMic = false;
+  // If user disabled Auto Voice or TTS started while waiting for permission, release stream immediately
+  if (mySession !== voiceSessionId || !voiceChatActive || isSpeaking || isSubmitting) {
+    try { stream.getTracks().forEach(t => t.stop()); } catch (_) {}
+    return;
+  }
+
+  const ctx = ensureAudioContext();
+  if (!ctx) {
+    try { stream.getTracks().forEach(t => t.stop()); } catch (_) {}
+    disableAutoVoice("");
+    addMessage("Audio recording is not supported in this browser.", "bot", "en-IN");
+    return;
+  }
+  if (ctx.state === "suspended") {
+    try { await ctx.resume(); } catch (_) {}
+  }
+  if (mySession !== voiceSessionId || !voiceChatActive || isSpeaking || isSubmitting) {
+    try { stream.getTracks().forEach(t => t.stop()); } catch (_) {}
+    return;
+  }
+
+  recStream = stream;
+  recSource = ctx.createMediaStreamSource(stream);
+  recProcessor = ctx.createScriptProcessor(4096, 1, 1);
   recChunks = [];
   vadSpoken = false;
-  if (vadSilenceTimer) { clearTimeout(vadSilenceTimer); vadSilenceTimer = null; }
+  vadNoiseFloor = 0.008;
+  vadFrameCount = 0;
+  clearVoiceTimers();
+
   recProcessor.onaudioprocess = e => {
-    if (!recordingWav) return;
+    if (!recordingWav || mySession !== voiceSessionId) return;
     const ch = e.inputBuffer.getChannelData(0);
     recChunks.push(new Float32Array(ch));
     let sum = 0;
     for (let i = 0; i < ch.length; i++) sum += ch[i] * ch[i];
     const rms = Math.sqrt(sum / ch.length);
-    if (rms > 0.015) {
+    vadFrameCount++;
+    if (!vadSpoken && vadFrameCount <= 6) {
+      vadNoiseFloor = Math.max(0.004, Math.min(0.025, (vadNoiseFloor * (vadFrameCount - 1) + rms) / vadFrameCount));
+    }
+    const threshold = Math.max(0.014, Math.min(0.055, vadNoiseFloor * 2.8));
+    if (rms > threshold) {
       vadSpoken = true;
+      if (noSpeechTimer) { clearTimeout(noSpeechTimer); noSpeechTimer = null; }
       if (vadSilenceTimer) { clearTimeout(vadSilenceTimer); vadSilenceTimer = null; }
     } else if (vadSpoken && !vadSilenceTimer) {
       vadSilenceTimer = setTimeout(() => {
-        if (recordingWav) stopServerRecording(false);
-      }, 1100);
+        vadSilenceTimer = null;
+        if (recordingWav && mySession === voiceSessionId) stopServerRecording(false, mySession);
+      }, SILENCE_SUBMIT_MS);
     }
   };
   recSource.connect(recProcessor);
-  recProcessor.connect(recCtx.destination);
+  recProcessor.connect(ctx.destination);
   recordingWav = true;
   mic.classList.add("on");
   const labelText = $("lang").options[$("lang").selectedIndex].textContent;
-  setVoiceBar(`🎤 Listening in ${labelText}… speak anytime (say "stop" to pause).`);
-  recTimer = setTimeout(() => { if (recordingWav) stopServerRecording(false); }, 10000);
+  setVoiceBar(`🎤 Listening in ${labelText}… speak now (say "stop" to pause).`);
+
+  // Turn off microphone if nobody speaks within 5 seconds
+  noSpeechTimer = setTimeout(() => {
+    noSpeechTimer = null;
+    if (recordingWav && !vadSpoken && mySession === voiceSessionId) {
+      stopServerRecording(true, mySession);
+      disableAutoVoice("No speech detected. Microphone turned off.");
+    }
+  }, NO_SPEECH_TIMEOUT_MS);
+
+  recTimer = setTimeout(() => {
+    recTimer = null;
+    if (recordingWav && mySession === voiceSessionId) stopServerRecording(false, mySession);
+  }, MAX_RECORD_MS);
 }
 
-async function stopServerRecording(cancelled = false) {
+async function stopServerRecording(cancelled = false, mySession = voiceSessionId) {
   if (!recordingWav) return;
   recordingWav = false;
   const hadSpeech = vadSpoken;
   vadSpoken = false;
-  if (vadSilenceTimer) { clearTimeout(vadSilenceTimer); vadSilenceTimer = null; }
-  if (recTimer) { clearTimeout(recTimer); recTimer = null; }
-  if (!voiceChatActive) mic.classList.remove("on");
-  const sampleRate = recCtx ? recCtx.sampleRate : 44100;
+  clearVoiceTimers();
+  const sampleRate = sharedAudioCtx ? sharedAudioCtx.sampleRate : 44100;
   const chunks = recChunks;
   recChunks = [];
   try { if (recProcessor) recProcessor.disconnect(); } catch (_) {}
   try { if (recSource) recSource.disconnect(); } catch (_) {}
   try { if (recStream) recStream.getTracks().forEach(t => t.stop()); } catch (_) {}
-  try { if (recCtx) await recCtx.close(); } catch (_) {}
-  recProcessor = recSource = recStream = recCtx = null;
+  recProcessor = recSource = recStream = null;
 
-  if (cancelled || !chunks.length || (!hadSpeech && voiceChatActive)) {
-    setVoiceBar("");
-    if (!cancelled && voiceChatActive) resumeVoiceChat();
+  if (cancelled) return;
+  if (!chunks.length || !hadSpeech) {
+    disableAutoVoice("No speech detected. Microphone turned off.");
     return;
   }
+
   const selLang = $("lang").value;
   const isAuto = !selLang || selLang === "auto";
   const langParam = isAuto ? "auto" : speechTag(selLang);
@@ -738,101 +1020,49 @@ async function stopServerRecording(cancelled = false) {
   const fd = new FormData();
   fd.append("audio", wavBlob, "speech.wav");
   fd.append("lang", langParam);
+
+  if (sttAbortController) { try { sttAbortController.abort(); } catch (_) {} }
+  const controller = new AbortController();
+  sttAbortController = controller;
   try {
-    const res = await fetch("/api/stt", { method: "POST", body: fd });
+    const res = await fetch("/api/stt", { method: "POST", body: fd, signal: controller.signal });
+    if (mySession !== voiceSessionId) return;
     const data = await res.json();
+    if (mySession !== voiceSessionId) return;
+    sttAbortController = null;
     setVoiceBar("");
     if (!res.ok || !data.text) {
-      if (voiceChatActive) { resumeVoiceChat(); return; }
-      addMessage((data && data.error) || "I couldn't hear that. Tap 🎤 and try again.", "bot", "en-IN");
+      disableAutoVoice((data && data.error) || "I couldn't hear that. Tap 🎤 to try again.");
       return;
     }
     sendMessage(data.text, true, data.detected_lang || (isAuto ? null : selLang));
   } catch (err) {
-    setVoiceBar("");
-    if (voiceChatActive) { voiceChatActive = false; mic.classList.remove("on"); }
+    if (err && err.name === "AbortError") return;
+    if (mySession !== voiceSessionId) return;
+    sttAbortController = null;
+    disableAutoVoice("");
     addMessage(networkErrorMessage(), "bot", "en-IN");
   }
 }
 
-if (SR) {
-  rec = new SR();
-  rec.lang = speechTag($("lang").value);
-  rec.interimResults = true;
-  rec.maxAlternatives = 1;
-  rec.continuous = false;
-  let finalTranscript = "";
-  let hadNetworkError = false;
-
-  $("lang").addEventListener("change", () => { if (rec) rec.lang = speechTag($("lang").value); });
-  rec.onstart = () => {
-    listening = true;
-    hadNetworkError = false;
-    finalTranscript = "";
-    mic.classList.add("on");
-    const labelText = $("lang").options[$("lang").selectedIndex].textContent;
-    setVoiceBar(`🎤 Listening in ${labelText}… speak anytime (say "stop" to pause).`);
-  };
-  rec.onresult = e => {
-    let interim = "";
-    for (let i = e.resultIndex; i < e.results.length; i++) {
-      const part = e.results[i][0].transcript;
-      if (e.results[i].isFinal) finalTranscript += part;
-      else interim += part;
-    }
-    input.value = (finalTranscript || interim).trim();
-  };
-  rec.onend = () => {
-    listening = false;
-    if (!voiceChatActive) mic.classList.remove("on");
-    if (hadNetworkError) return;
-    const spoken = (finalTranscript || input.value).trim();
-    input.value = "";
-    if (spoken) {
-      setVoiceBar("");
-      sendMessage(spoken, true);
-    } else {
-      if (voiceBar.textContent.startsWith("🎤")) setVoiceBar("");
-      if (voiceChatActive) resumeVoiceChat();
-    }
-  };
-  rec.onerror = e => {
-    listening = false;
-    if (!voiceChatActive) mic.classList.remove("on");
-    if (e.error === "network") {
-      // Built-in/embedded browsers often lack Google's Web Speech key and fire 'network'.
-      // Automatically switch to server-side WAV transcription for seamless mic input.
-      hadNetworkError = true;
-      useServerStt = true;
-      setVoiceBar("");
-      startServerRecording();
-      return;
-    }
-    if ((e.error === "no-speech" || e.error === "aborted") && voiceChatActive) {
-      setVoiceBar("");
-      return;
-    }
-    voiceChatActive = false;
-    mic.classList.remove("on");
-    setVoiceBar("");
-    const msg = {
-      "not-allowed": "The microphone is blocked. Click the lock icon near the address bar and allow the microphone.",
-      "service-not-allowed": "Voice recognition is blocked by browser settings.",
-      "audio-capture": "No microphone was detected on this device.",
-      "no-speech": "I didn't hear anything. Tap 🎤 and try again.",
-    }[e.error];
-    if (msg) addMessage(msg, "bot", "en-IN");
-  };
-}
+$("lang").addEventListener("change", () => {
+  try { localStorage.setItem("micLang", $("lang").value); } catch (_) {}
+  if (voiceChatActive && !isSpeaking && !isSubmitting) {
+    stopVoiceListening(true);
+    resumeVoiceChat();
+  }
+});
 
 mic.onclick = () => {
-  if (voiceChatActive) {
-    voiceChatActive = false;
-    mic.classList.remove("on");
-    stopVoiceListening();
+  if (voiceChatActive || listening || recordingWav || startingMic) {
+    disableAutoVoice();
     stopAllSpeech();
     return;
   }
+  stopAllSpeech();
+  ensureAudioContext();   // unlock/resume synchronously inside user click gesture (mobile Safari/Chrome)
+  soundOn = true;
+  if (window._syncSoundBtn) window._syncSoundBtn();
   voiceChatActive = true;
   mic.classList.add("on");
   startVoiceListening();
@@ -840,8 +1070,7 @@ mic.onclick = () => {
 $("voiceOn").addEventListener("change", e => { if (!e.target.checked) stopAllSpeech(); });
 
 // remember the chosen language for next time
-try { const l = localStorage.getItem("micLang"); if (l) { $("lang").value = l; if (rec) rec.lang = speechTag(l); } } catch (_) {}
-$("lang").addEventListener("change", () => { try { localStorage.setItem("micLang", $("lang").value); } catch (_) {} });
+try { const l = localStorage.getItem("micLang"); if (l) $("lang").value = l; } catch (_) {}
 
 /* ======================= start ======================= */
 addMessage("Hi! I'm your weather buddy 👋 Ask me about the weather in any city or village.", "bot");
@@ -1253,7 +1482,12 @@ useMyLocation(true);
     if (!text) return;
     const tag = speechTag(langHint || detectScriptTag(text) || $("lang").value);
     const v = sweetVoice(tag);
-    if (v && score(v) > 0) { stopAllSpeech(); speakWithBrowser(text, tag); return; }
+    if (v && score(v) > 0) {
+      stopVoiceListening(true);   // prevent self-recognition & mic conflicts while speaking
+      stopAllSpeech();
+      await speakWithBrowser(text, tag);
+      return;
+    }
     return serverSpeak(text, langHint);        // no nice voice for this language: old voice
   };
 })();
@@ -1276,9 +1510,8 @@ useMyLocation(true);
     if (last) speak(last.firstChild.textContent);     // read the latest reply right away
   };
   show();
+  window._syncSoundBtn = show;
   document.querySelector(".chat-head .rt").prepend(b);
-  // touching the mic unmutes automatically
-  mic.addEventListener("click", () => { soundOn = true; show(); });
 })();
 </script>
 <!-- ============ phone layout (added) ============ -->
@@ -1296,7 +1529,7 @@ useMyLocation(true);
 </style>
 <!-- ============ chatbot at the side (added) ============ -->
 <style>
-  .chat-open, .chat-close { display:none; }
+  .chat-open, .chat-close, .chat-hint { display:none; }
   @media (min-width: 601px) and (max-width: 860px) {       /* tablet / small window: side by side */
     html, body { height:100%; }
     .layout { grid-template-columns:minmax(0,1.2fr) minmax(270px,1fr); height:100%; gap:10px; padding:10px; }
@@ -1312,20 +1545,65 @@ useMyLocation(true);
     .chat-open { display:block; position:fixed; right:14px; bottom:14px; z-index:10; width:58px; height:58px;
                  border-radius:50%; border:none; background:var(--user); color:#fff; font-size:26px;
                  box-shadow:0 6px 18px rgba(0,0,0,.3); }
+    .chat-hint { display:flex; flex-direction:column; align-items:flex-end; gap:4px;
+                 position:fixed; right:14px; bottom:78px; z-index:10; border:none; background:none; padding:0;
+                 cursor:pointer; }
+    .chat-hint .bubble { background:var(--panel); color:var(--text); border:1px solid var(--line);
+                         border-radius:12px; padding:5px 10px; font-size:12.5px; font-weight:600;
+                         box-shadow:0 4px 14px rgba(0,0,0,.18); white-space:nowrap; }
+    .chat-hint .robot { width:38px; height:38px; margin-right:10px; display:inline-block;
+                        animation:robot-bob 1.8s ease-in-out infinite; filter:drop-shadow(0 3px 6px rgba(0,0,0,.22)); }
+    .chat-hint .robot .eye { transform-box:fill-box; transform-origin:center; animation:robot-blink 3.2s infinite; }
+    .chat-hint.hide { display:none; }
+    @keyframes robot-bob {
+      0%, 100% { transform:translateY(0); }
+      50% { transform:translateY(-5px); }
+    }
+    @keyframes robot-blink {
+      0%, 88%, 94%, 100% { transform:scaleY(1); }
+      91% { transform:scaleY(0.1); }
+    }
     .chat-close { display:inline-block; margin-left:auto; }
-    .dash { padding-bottom:84px !important; }
+    .dash { padding-bottom:130px !important; }
   }
 </style>
 <script>
 (function () {
   const panel = document.querySelector(".chat");
   const open = el("button", "chat-open", "💬"), close = el("button", "btn chat-close", "✕");
+  const hint = el("button", "chat-hint");
+  hint.type = "button";
+  hint.setAttribute("aria-label", "Ask about weather");
+  const robot = document.createElement("span");
+  robot.className = "robot";
+  robot.setAttribute("aria-hidden", "true");
+  robot.innerHTML = `<svg viewBox="0 0 64 64" width="38" height="38" xmlns="http://www.w3.org/2000/svg">
+    <line x1="32" y1="6" x2="32" y2="15" stroke="#2f80ed" stroke-width="4" stroke-linecap="round"/>
+    <circle cx="32" cy="6" r="4" fill="#ff9f1c"/>
+    <rect x="6" y="29" width="6" height="14" rx="3" fill="#2f80ed"/>
+    <rect x="52" y="29" width="6" height="14" rx="3" fill="#2f80ed"/>
+    <rect x="11" y="16" width="42" height="36" rx="11" fill="#e8eef6" stroke="#2f80ed" stroke-width="3.5"/>
+    <rect x="18" y="24" width="28" height="18" rx="6" fill="#16233a"/>
+    <circle class="eye" cx="26" cy="33" r="3.6" fill="#4cc9f0"/>
+    <circle class="eye" cx="38" cy="33" r="3.6" fill="#4cc9f0"/>
+    <path d="M25 46 Q32 50 39 46" fill="none" stroke="#16233a" stroke-width="2.6" stroke-linecap="round"/>
+  </svg>`;
+  hint.append(el("span", "bubble", "Ask about weather"), robot);
   open.type = close.type = "button";
   open.setAttribute("aria-label", "Open chatbot"); close.setAttribute("aria-label", "Close chatbot");
-  open.onclick = () => { panel.classList.add("open"); chat.scrollTop = chat.scrollHeight; };
-  close.onclick = () => panel.classList.remove("open");
+  const openChat = () => {
+    panel.classList.add("open");
+    hint.classList.add("hide");
+    chat.scrollTop = chat.scrollHeight;
+  };
+  open.onclick = openChat;
+  hint.onclick = openChat;
+  close.onclick = () => {
+    panel.classList.remove("open");
+    hint.classList.remove("hide");
+  };
   document.querySelector(".chat-head h2").after(close);
-  document.body.appendChild(open);
+  document.body.append(hint, open);
 })();
 </script>
 <!-- ============ wider chat while typing (added) ============ -->

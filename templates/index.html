@@ -200,7 +200,7 @@ const LABELS = {0:"Sunny",1:"Mostly sunny",2:"Partly cloudy",3:"Cloudy",45:"Fogg
 const label = (code, fallback) => LABELS[code] || fallback || "Unknown";
 // after sunset (same hours as the night background) don't say "sunny"
 const hourOf = t => t && t.includes("T") ? Number(t.split("T")[1].slice(0, 2)) : 12;
-const isNight = h => h >= 19 || h < 6;
+const isNight = h => h >= 18 || h < 6;
 const NIGHT_LABELS = {0:"Clear night",1:"Mostly clear",2:"Partly cloudy"};
 const skyLabel = (code, fallback, h) => (isNight(h) && NIGHT_LABELS[code]) || label(code, fallback);
 const skyIcon = (code, h) => isNight(h) && code <= 2 ? "🌙" : icon(code);
@@ -263,7 +263,7 @@ function weatherImage(code, hour) {
   if ((code >= 71 && code <= 77) || code === 85 || code === 86) return "/static/weather/snow.jpg";
   if (code >= 51) return "/static/weather/rainy.jpg";
   if (code === 45 || code === 48) return "/static/weather/foggy.jpg";
-  if (hour >= 19 || hour < 6) return "/static/weather/night.jpg";
+  if (isNight(hour)) return "/static/weather/night.jpg";
   if (code === 3) return "/static/weather/cloudy.jpg";
   if (code === 2) return "/static/weather/partly_cloudy.jpg";
   return "/static/weather/sunny.jpg";
@@ -277,7 +277,7 @@ function renderDash() {
   const hero = el("div", "hero");
   const hour = w.time && w.time.includes("T") ? Number(w.time.split("T")[1].slice(0, 2)) : 12;   // local time of that place
   if (w.code >= 51) hero.classList.add("rainy");                      // drizzle, rain, snow, storm
-  else if (hour >= 19 || hour < 6) hero.classList.add("night");
+  else if (isNight(hour)) hero.classList.add("night");
   else if (w.code <= 2) hero.classList.add("sunny");
   hero.style.backgroundImage = `url("${weatherImage(w.code, hour)}")`;
   hero.appendChild(el("p", "place", w.place));

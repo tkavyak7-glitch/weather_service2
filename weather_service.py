@@ -203,6 +203,53 @@ def get_coordinates(place):
     return _search_nominatim(place)
 
 
+def get_coordinate_candidates(place, limit=5):
+    """Return distinct matching locations as 'Village, Mandal, District, State'
+    when a village name is ambiguous (skips huge unambiguous cities)."""
+    if not place or "," in place:
+        return []
+    clean = place.strip()
+    if len(clean) < 2:
+        return []
+    try:
+        om_results = request_json(
+            "https://geocoding-api.open-meteo.com/v1/search",
+            {"name": clean, "count": 6, "language": "en", "format": "json"},
+        ).get("results") or []
+    except WeatherAPIError:
+        om_results = []
+    # Don't interrupt clear major cities (e.g. Hyderabad, Bengaluru, Chennai, Tirupati)
+    low = clean.lower()
+    for r in om_results:
+        rname = str(r.get("name") or "").lower()
+        if (rname == low or low in rname) and (r.get("population") or 0) >= 200_000:
+            return []
+
+    seen = {}
+    for query in _nominatim_variants(clean):
+        try:
+            data = request_json(
+                "https://nominatim.openstreetmap.org/search",
+                {"q": query, "format": "jsonv2", "addressdetails": 1,
+                 "countrycodes": "in", "accept-language": "en", "limit": 8},
+                headers={"User-Agent": "weather-chatbot-internship/1.0"},
+            )
+        except WeatherAPIError:
+            break
+        for item in (data or []):
+            if item.get("class") not in ("place", "boundary"):
+                continue
+            loc = _format_nominatim_place(item, clean)
+            key = loc["full_name"].lower()
+            if key not in seen:
+                seen[key] = loc
+            if len(seen) >= limit:
+                return list(seen.values())
+        if seen:
+            break
+    return list(seen.values()) if len(seen) >= 2 else []
+
+
 # 3. Get weather information (today + up to 15 more days)
 # If the server is refused (429), the visitor's browser downloads the data instead.
 per_request = threading.local()      # .supplied = data sent by the browser, .missed = URL we need

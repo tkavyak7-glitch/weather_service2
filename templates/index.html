@@ -83,6 +83,10 @@
   .voice-bar.on { display:block; }
   .voice-bar.speaking { background:rgba(47,128,237,.16); }
   .spk { border:none; background:none; cursor:pointer; font-size:15px; margin-left:6px; padding:0; vertical-align:middle; }
+  .choice-list { display:flex; flex-direction:column; gap:6px; margin-top:8px; }
+  .choice-btn { text-align:left; border:1px solid var(--accent); background:var(--panel); color:var(--text);
+                border-radius:10px; padding:7px 10px; cursor:pointer; font-size:13px; }
+  .choice-btn:hover { background:var(--chip); }
 
   @media (max-width: 860px) {
     html, body { height:auto; }
@@ -382,7 +386,7 @@ const VOICE_STOP_RE = /^(?:ok(?:ay)?\s+)?(?:please\s+)?(?:stop(?:\s+(?:it|listen
 let isSubmitting = false;
 let lastVoiceText = "", lastVoiceAt = 0;
 
-async function sendMessage(text, fromVoice = false, detectedLang = null) {
+async function sendMessage(text, fromVoice = false, detectedLang = null, selectedLocation = null) {
   const cleanText = String(text || "").trim();
   if (!cleanText) return;
   if (fromVoice) {
@@ -418,6 +422,7 @@ async function sendMessage(text, fromVoice = false, detectedLang = null) {
   try {
     const selectedLang = detectedLang || $("lang").value;
     const body = { message: cleanText, lang: selectedLang };
+    if (selectedLocation) body.selected_location = selectedLocation;
     if (current) {                       // questions like "tomorrow?" use the city on screen
       body.location = { name: current.place.split(",")[0], latitude: current.latitude,
                         longitude: current.longitude, full_name: current.place };
@@ -434,6 +439,20 @@ async function sendMessage(text, fromVoice = false, detectedLang = null) {
     // Mic questions are answered aloud; typed questions are answered in text
     const shouldSpeak = fromVoice || soundOn || ASKS_SPEECH.test(cleanText);   // speak only for mic questions, or if asked
     await setBotText(typing, data.reply, shouldSpeak, replyLang);
+    if (Array.isArray(data.choices) && data.choices.length) {
+      const box = el("div", "choice-list");
+      data.choices.forEach(c => {
+        const b = el("button", "choice-btn", c.full_name);
+        b.type = "button";
+        b.onclick = () => {
+          box.remove();
+          sendMessage(data.original_message || cleanText, fromVoice, replyLang, c);
+        };
+        box.appendChild(b);
+      });
+      typing.appendChild(box);
+      chat.scrollTop = chat.scrollHeight;
+    }
     shouldResume = voiceChatActive;
   } catch (e) {
     typing.className = "msg bot"; typing.textContent = networkErrorMessage();
@@ -722,7 +741,7 @@ function startVoiceListening() {
   stopVoiceListening(true);
   const mySession = voiceSessionId;
   const selLang = $("lang").value;
-  if (useServerStt || !SR) {
+  if (useServerStt || !SR || selLang === "auto") {
     startServerRecording(mySession);
     return;
   }

@@ -76,17 +76,35 @@ def api_chat():
     if not message:
         return jsonify(reply="Type a weather question to get started.", lang="en", speech_lang="en-IN")
     lang = str(data.get("lang", "")).strip() or None
-    per_request.missed, per_request.supplied = None, {}
+    per_request.missed, per_request.supplied, per_request.choices = None, {}, None
     for item in (data.get("weather") or [])[:3]:
         try:
             per_request.supplied[place_key(item["lat"], item["lon"])] = dict(item["data"])
         except (KeyError, TypeError, ValueError):
             pass
+    selected_loc = data.get("selected_location")
+    if isinstance(selected_loc, dict):
+        try:
+            full_name = str(selected_loc["full_name"]).strip()
+            selected_loc = _build_location(
+                str(selected_loc.get("name") or full_name.split(",")[0]).strip(),
+                float(selected_loc["latitude"]),
+                float(selected_loc["longitude"]),
+                full_name,
+            )
+        except (KeyError, TypeError, ValueError):
+            selected_loc = None
+    else:
+        selected_loc = None
     reply, location, reply_lang, speech_lang = handle_message_with_lang(
-        message, _saved_location(data), lang=lang
+        message, selected_loc or _saved_location(data), lang=lang, skip_disambig=bool(selected_loc)
     )
     if per_request.missed:           # ask the browser to download the weather, then retry
         return jsonify(need=per_request.missed)
+    if getattr(per_request, "choices", None):
+        return jsonify(reply=reply, location=location, lang=reply_lang,
+                       speech_lang=speech_lang, choices=per_request.choices,
+                       original_message=message)
     _remember(location)
     return jsonify(reply=reply, location=location, lang=reply_lang, speech_lang=speech_lang)
 

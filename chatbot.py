@@ -17,10 +17,12 @@ from weather_service import (
     get_weather_description,
     WeatherAPIError,
     get_coordinates,
+    get_coordinate_candidates,
     get_weather,
     has_weather_or_day_word,
     normalize_text,
     parse_request,
+    per_request,
     split_city,
 )
 
@@ -105,7 +107,7 @@ def looks_like_weather(user_input, last_city, is_te=False):
     return bool(city or extract_city(user_input) or last_city)
 
 
-def _handle_with_responder(user_input, last_location, resp, is_te):
+def _handle_with_responder(user_input, last_location, resp, is_te, skip_disambig=False):
     last_city = last_location["full_name"] if last_location else None
     nlp_text = telugu.normalize(user_input) if is_te else user_input
     intent = detect_intent(nlp_text)
@@ -178,9 +180,16 @@ def _handle_with_responder(user_input, last_location, resp, is_te):
         return resp.ask_city_reply(), last_location
 
     try:
-        if last_location and city == last_city:
-            location = last_location          # follow-up: no need to search again
+        if last_location and (skip_disambig or city == last_city):
+            location = last_location          # follow-up or user picked from choices
         else:
+            if not skip_disambig and "," not in city:
+                candidates = get_coordinate_candidates(city)
+                if len(candidates) >= 2:
+                    per_request.choices = candidates
+                    msg = (f"'{city}' పేరుతో చాలా గ్రామాలు ఉన్నాయి — మీరు ఏది అడుగుతున్నారు?"
+                           if is_te else f"Multiple places match '{city}'. Which one do you mean?")
+                    return msg, last_location
             location = get_coordinates(city)
         if not location:
             if bare_place:
@@ -228,7 +237,7 @@ def _resolve_requested_lang(lang):
     return effective_lang
 
 
-def handle_message_with_lang(user_input, last_location=None, lang=None):
+def handle_message_with_lang(user_input, last_location=None, lang=None, skip_disambig=False):
     """Returns (reply_text, location_to_remember, lang_code, speech_lang).
 
     Supports English, native Telugu/Hindi/Tamil/Kannada/Malayalam replies, and
@@ -247,7 +256,7 @@ def handle_message_with_lang(user_input, last_location=None, lang=None):
 
     # 1) Telugu script input -> existing fast native Telugu parser + responder
     if is_te:
-        reply, location = _handle_with_responder(user_input, last_location, responses_te, is_te=True)
+        reply, location = _handle_with_responder(user_input, last_location, responses_te, is_te=True, skip_disambig=skip_disambig)
         return reply, location, detected_lang, speech_lang
 
     # 1b) Romanized mixed-language input (Tenglish, Hinglish, Tanglish, Kanglish, Manglish)
@@ -258,18 +267,18 @@ def handle_message_with_lang(user_input, last_location=None, lang=None):
         nlp_input = code_mix.normalize_codemix(user_input, cm_lang)
         speech_lang = translator.speech_lang_tag(reply_lang)
         if reply_lang == "te":
-            reply, location = _handle_with_responder(nlp_input, last_location, responses_te, is_te=False)
+            reply, location = _handle_with_responder(nlp_input, last_location, responses_te, is_te=False, skip_disambig=skip_disambig)
             return reply, location, reply_lang, speech_lang
         if reply_lang in responses.TEXT:
             token = responses.set_lang_override(reply_lang)
             try:
-                reply, location = _handle_with_responder(nlp_input, last_location, responses, is_te=False)
+                reply, location = _handle_with_responder(nlp_input, last_location, responses, is_te=False, skip_disambig=skip_disambig)
             finally:
                 responses.reset_lang_override(token)
             return reply, location, reply_lang, speech_lang
         token = responses.set_lang_override("en")
         try:
-            english_reply, location = _handle_with_responder(nlp_input, last_location, responses, is_te=False)
+            english_reply, location = _handle_with_responder(nlp_input, last_location, responses, is_te=False, skip_disambig=skip_disambig)
         finally:
             responses.reset_lang_override(token)
         if reply_lang == "en":
@@ -281,7 +290,7 @@ def handle_message_with_lang(user_input, last_location=None, lang=None):
         en_input = code_mix.normalize_codemix(user_input, "en")
         token = responses.set_lang_override("en")
         try:
-            reply, location = _handle_with_responder(en_input, last_location, responses, is_te=False)
+            reply, location = _handle_with_responder(en_input, last_location, responses, is_te=False, skip_disambig=skip_disambig)
         finally:
             responses.reset_lang_override(token)
         return reply, location, "en", translator.speech_lang_tag("en")
@@ -291,20 +300,20 @@ def handle_message_with_lang(user_input, last_location=None, lang=None):
 
     # Use native template when available (te, hi, ta, kn, ml); otherwise translate English reply
     if detected_lang == "te":
-        reply, location = _handle_with_responder(nlp_input, last_location, responses_te, is_te=False)
+        reply, location = _handle_with_responder(nlp_input, last_location, responses_te, is_te=False, skip_disambig=skip_disambig)
         return reply, location, detected_lang, speech_lang
 
     if detected_lang in responses.TEXT:
         token = responses.set_lang_override(detected_lang)
         try:
-            reply, location = _handle_with_responder(nlp_input, last_location, responses, is_te=False)
+            reply, location = _handle_with_responder(nlp_input, last_location, responses, is_te=False, skip_disambig=skip_disambig)
         finally:
             responses.reset_lang_override(token)
         return reply, location, detected_lang, speech_lang
 
     token = responses.set_lang_override("en")
     try:
-        english_reply, location = _handle_with_responder(nlp_input, last_location, responses, is_te=False)
+        english_reply, location = _handle_with_responder(nlp_input, last_location, responses, is_te=False, skip_disambig=skip_disambig)
     finally:
         responses.reset_lang_override(token)
 

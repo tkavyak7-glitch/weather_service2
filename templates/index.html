@@ -1221,6 +1221,16 @@ try { const l = localStorage.getItem("micLang"); if (l) $("lang").value = l; } c
 
 /* ======================= start ======================= */
 addMessage("Hi! I'm your weather buddy 👋 Ask me about the weather in any city or village.", "bot");
+fetch("/api/history")
+  .then(r => r.ok ? r.json() : null)
+  .then(d => {
+    if (!d || !Array.isArray(d.history) || !d.history.length) return;
+    d.history.forEach(item => {
+      if (item.message) addMessage(item.message, "user");
+      if (item.reply) addMessage(item.reply, "bot", speechTag(item.lang || "en"));
+    });
+  })
+  .catch(() => {});
 useMyLocation(true);
 </script>
 <!-- ============ weather picture for the top card (added; code above is unchanged) ============ -->

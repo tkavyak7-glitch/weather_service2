@@ -4,6 +4,7 @@ import io
 import math
 import os
 import re
+import uuid
 import wave
 from array import array
 from pathlib import Path
@@ -11,6 +12,7 @@ from pathlib import Path
 import requests
 from flask import Flask, Response, jsonify, request, send_from_directory, session
 
+import database
 from chatbot import _place_from_coordinates, dashboard_data, handle_message_with_lang
 from weather_service import (WeatherAPIError, _build_location, get_coordinates, get_weather,
                              per_request, place_key)
@@ -31,6 +33,15 @@ _GTTS_MAP = {"zh": "zh-CN", "he": "iw", "nb": "no", "fil": "tl"}
 app = Flask(__name__)
 app.secret_key = os.environ.get("SECRET_KEY", "weather-chatbot-local")
 TEMPLATES = Path(__file__).resolve().parent / "templates"
+database.init_db()
+
+
+def _session_id():
+    sid = session.get("sid")
+    if not sid:
+        sid = uuid.uuid4().hex
+        session["sid"] = sid
+    return sid
 
 
 def _json_body():
@@ -106,12 +117,27 @@ def api_chat():
                        speech_lang=speech_lang, choices=per_request.choices,
                        original_message=message)
     _remember(location)
+    try:
+        city_name = (location.get("full_name") or location.get("name")) if isinstance(location, dict) else None
+        database.save_chat(message, reply, lang=reply_lang, city=city_name, session_id=_session_id())
+    except Exception:
+        pass
     return jsonify(reply=reply, location=location, lang=reply_lang, speech_lang=speech_lang)
+
+
+@app.get("/api/history")
+def api_history():
+    try:
+        history = database.get_history(session_id=_session_id(), limit=50)
+    except Exception:
+        history = []
+    return jsonify(history=history)
 
 
 @app.post("/api/reset")
 def api_reset():
     session.pop("location", None)
+    session["sid"] = uuid.uuid4().hex
     return jsonify(ok=True)
 
 

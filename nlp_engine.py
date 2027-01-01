@@ -57,11 +57,13 @@ INTENT_KEYWORDS = {
                  "greetings", "yo", "sup", "wassup", "whatsup", "watsup",
                  "gm", "ga", "ge", "hru", "hwru"},
     "help": {"help", "commands", "options"},
+    "ack": {"ok", "okay", "okey", "okk", "okkk", "okie", "k", "kk", "alright",
+            "fine", "nice", "great", "awesome", "understood", "noted", "super"},
 }
 
 # Weather questions are checked first; chat intents afterwards
 INTENT_PRIORITY = ["rain", "clothing", "temperature", "wind", "humidity",
-                   "weather", "goodbye", "thanks", "greeting", "help"]
+                   "weather", "goodbye", "thanks", "greeting", "help", "ack"]
 
 PHRASES = {
     "goodbye": r"\bgood ?night\b|\bsee you\b|\btake care\b",
@@ -79,6 +81,7 @@ PHRASES = {
     "confirm": r"\b(?:is (?:it|that|this) (?:true|real|right|correct|accurate|fake|false))\b|"
                r"\b(?:are you sure|you sure|for real|tell the truth|are you lying|can i trust)\b|"
                r"^(?:really|seriously|true|sure|nijam|nijama|nijamena|sach|sachi|sachchi)$",
+    "ack": r"^(?:ok+|okay+|got it|sounds good|all good|no problem|fair enough|sari|sare|theek hai|accha|acha|good)$",
 }
 
 # Ordinary English words that look like our keywords and must NOT be "fixed"
@@ -123,7 +126,7 @@ def detect_intent(text):
             return intent
 
     lowered = " ".join(tokens)
-    for intent in ("goodbye", "thanks", "greeting", "help", "location_info", "confirm"):
+    for intent in ("goodbye", "thanks", "greeting", "help", "location_info", "confirm", "ack"):
         if re.search(PHRASES[intent], lowered):
             return intent
 

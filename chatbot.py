@@ -119,6 +119,12 @@ def _handle_with_responder(user_input, last_location, resp, is_te):
         return resp.thanks_reply(), last_location
     if intent == "help":
         return resp.help_reply(), last_location
+    if intent == "ack":
+        lang_code = "te" if is_te else (responses._LANG_OVERRIDE.get() or "en")
+        if lang_code == "te":
+            return "సరే! ఏదైనా నగరం లేదా రోజు వాతావరణం కావాలంటే అడగండి.", last_location
+        msg = "Okay! Ask me anytime if you want to check the weather."
+        return (translator.from_english(msg, lang_code) if lang_code != "en" else msg), last_location
     if intent == "confirm":
         place_full = last_location.get("full_name") if last_location else None
         return resp.confirm_reply(place_full), last_location

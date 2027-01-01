@@ -190,17 +190,28 @@ def _clothing(infos, place):
 def _general_single(info, place, weather):
     when = _when(info)
     level = _rain_level(info)
+    cur = weather.get("current") or {}
+    extra = []
+    if info["tmin"] is not None and info["tmax"] is not None:
+        extra.append(f"ఉష్ణోగ్రత {_fmt(info['tmin'])}°C నుండి {_fmt(info['tmax'])}°C")
+    if info.get("pop") is not None:
+        extra.append(f"వర్షం అవకాశం {_fmt(info['pop'])}%")
+    if info["i"] == 0 and cur.get("relative_humidity_2m") is not None:
+        extra.append(f"తేమ {_fmt(cur['relative_humidity_2m'])}%")
+    if info["i"] == 0 and cur.get("wind_speed_10m") is not None:
+        extra.append(f"గాలి {_fmt(cur['wind_speed_10m'])} కి.మీ/గం")
+    details = (". " + ", ".join(extra) + ".") if extra else ""
     if level == "high":
-        return f"{place}లో {when} వర్షం పడుతుంది. గొడుగు తీసుకెళ్లండి." + _e("☔")
+        return f"{place}లో {when} వర్షం పడుతుంది. గొడుగు తీసుకెళ్లండి{details}" + _e("☔")
     if level == "medium":
-        return f"{place}లో {when} కొంచెం వర్షం పడవచ్చు. గొడుగు దగ్గర ఉంచుకోండి." + _e("🌦️")
-    temp = _fmt(weather["current"].get("temperature_2m")) if (info["i"] == 0 and weather.get("current") and weather["current"].get("temperature_2m") is not None) else _fmt(info["tmax"])
+        return f"{place}లో {when} కొంచెం వర్షం పడవచ్చు. గొడుగు దగ్గర ఉంచుకోండి{details}" + _e("🌦️")
+    temp = _fmt(cur.get("temperature_2m")) if (info["i"] == 0 and cur.get("temperature_2m") is not None) else _fmt(info["tmax"])
     tmax = info["tmax"]
     if tmax is not None and tmax >= 34:
-        return f"{place}లో {when} ఎండ ఎక్కువగా ఉంటుంది, {temp}°C. నీళ్లు ఎక్కువగా తాగండి." + _e("🥵")
+        return f"{place}లో {when} ఎండ ఎక్కువగా ఉంటుంది, {temp}°C. నీళ్లు ఎక్కువగా తాగండి{details}" + _e("🥵")
     if tmax is not None and tmax <= 16:
-        return f"{place}లో {when} చలిగా ఉంటుంది, {temp}°C. వెచ్చని బట్టలు వేసుకోండి." + _e("🧥")
-    return f"{place}లో {when} వాతావరణం బాగుంది, {temp}°C. వర్షం పడదు." + _e("☀️")
+        return f"{place}లో {when} చలిగా ఉంటుంది, {temp}°C. వెచ్చని బట్టలు వేసుకోండి{details}" + _e("🧥")
+    return f"{place}లో {when} వాతావరణం బాగుంది, {temp}°C. వర్షం పడదు{details}" + _e("☀️")
 
 
 def _general_multi(infos, place):

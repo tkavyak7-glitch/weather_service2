@@ -1032,6 +1032,12 @@ async function stopServerRecording(cancelled = false, mySession = voiceSessionId
     sttAbortController = null;
     setVoiceBar("");
     if (!res.ok || !data.text) {
+      if (res.status === 503 && SR && voiceChatActive) {
+        useServerStt = false;
+        setVoiceBar("");
+        startBrowserRecognition(mySession, selLang);
+        return;
+      }
       disableAutoVoice((data && data.error) || "I couldn't hear that. Tap 🎤 to try again.");
       return;
     }

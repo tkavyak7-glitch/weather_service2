@@ -119,9 +119,9 @@ def _recognize_with_confidence(wav_bytes, lang_tag):
         if alts and isinstance(alts[0], dict):
             transcript = str(alts[0].get("transcript", "")).strip()
             confidence = float(alts[0].get("confidence") or 0.0)
-            # Some locales omit confidence when returning a single clear match
+            # Some locales omit confidence when returning a single match
             if transcript and confidence == 0.0:
-                confidence = 0.72
+                confidence = 0.55
             return lang_tag, transcript, confidence
     if isinstance(result, str) and result.strip():
         return lang_tag, result.strip(), 0.75
@@ -175,9 +175,7 @@ def _auto_detect_stt(wav_bytes):
                 continue
             if not text:
                 continue
-            # Slight preference for native non-ASCII script when confidence is close
-            script_bonus = 0.06 if any(ord(ch) > 127 for ch in text) else 0.0
-            score = conf + script_bonus
+            score = conf
             if score > best_score:
                 best_lang, best_text, best_score = tag, text, score
     if best_text:

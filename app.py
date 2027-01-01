@@ -39,10 +39,10 @@ def _json_body():
 
 
 def _saved_location(data):
-    """Place remembered from the dashboard, or from the previous question."""
-    loc = data.get("location")
+    """Prefer the previously mentioned chat city; fall back to the dashboard city."""
+    loc = session.get("location")
     if not isinstance(loc, dict):
-        loc = session.get("location")
+        loc = data.get("location")
     if not isinstance(loc, dict):
         return None
     try:
@@ -196,7 +196,7 @@ def _auto_detect_stt(wav_bytes):
             score = conf
             if score > best_score:
                 best_lang, best_text, best_score = tag, text, score
-    if best_text:
+    if best_text and best_score >= 0.45:
         return best_lang, best_text, None
     if errors and len(errors) == len(_AUTO_STT_LANGS):
         return "", "", f"Speech recognition service unavailable: {errors[0]}"

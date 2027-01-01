@@ -157,7 +157,7 @@ def _geocode(name, hints, require_hint=False):
     best_name = str(best.get("name") or "").lower()
     low_name = name.lower()
     if low_name not in best_name and best_name not in low_name:
-        if difflib.SequenceMatcher(None, low_name, best_name).ratio() < 0.65:
+        if difflib.SequenceMatcher(None, low_name, best_name).ratio() < 0.72:
             return None
 
     pieces = [best["name"], best.get("admin2"), best.get("admin1"),

@@ -78,6 +78,10 @@ PHRASES = {
                      r"\b(?:my|current|this) (?:city|place|location|town|village)\b|"
                      r"\bdashbo?ard\b.*\b(?:city|place|location|where)\b|"
                      r"\b(?:city|place|location)\b.*\bdashbo?ard\b",
+    "rain": r"\b(?:gonna|going to|will it|chance of|likely to|might|may)\s+(?:be\s+)?rain|\bneed (?:an? )?(?:umbrella|raincoat)\b|\bshould i (?:carry|take|bring) (?:an? )?(?:umbrella|raincoat)\b|\bget wet\b|\brainy outside\b",
+    "clothing": r"\b(?:what|should i|do i need to|can i)\s+(?:wear|put on|carry|bring)\b|\bneed (?:a )?(?:jacket|sweater|coat|hoodie|scarf)\b|\bdress for\b",
+    "temperature": r"\b(?:how (?:hot|cold|warm|cool)|feels? like|too hot|too cold|very hot|very cold|degrees)\b",
+    "weather": r"\b(?:how(?:'s| is) it outside|what(?:'s| is) it like outside|weather outside|outside right now|tell me more|more details|full forecast|complete forecast|details about)\b",
     "confirm": r"\b(?:is (?:it|that|this) (?:true|real|right|correct|accurate|fake|false))\b|"
                r"\b(?:are you sure|you sure|for real|tell the truth|are you lying|can i trust)\b|"
                r"^(?:really|seriously|true|sure|nijam|nijama|nijamena|sach|sachi|sachchi)$",
@@ -88,7 +92,8 @@ PHRASES = {
 PROTECTED_WORDS = {"could", "would", "should", "called", "heart", "hearts",
                    "train", "brain", "grain", "drain", "coast", "loud",
                    "whether", "weird", "hello", "helps", "held", "wine",
-                   "find", "kind", "window", "winter","will"}
+                   "find", "kind", "window", "winter", "will", "main", "pain",
+                   "gain", "vain", "fair", "hair", "pair", "chair", "heat"}
 
 _ALL_KEYWORDS = sorted({w for words in INTENT_KEYWORDS.values() for w in words})
 _FUZZY_KEYWORDS = [w for w in _ALL_KEYWORDS if len(w) >= 4]
@@ -108,11 +113,11 @@ def _normalize_slang_greeting(word):
 
 
 def _correct_spelling(word):
-    """Fix small typos: 'wether' -> 'weather', 'rainn' -> 'rain'."""
+    """Fix small typos: 'wether' -> 'weather', 'rainn' -> 'rain', 'humdity' -> 'humidity'."""
     word = _normalize_slang_greeting(word)
     if len(word) < 4 or word in _ALL_KEYWORDS or word in PROTECTED_WORDS:
         return word
-    match = difflib.get_close_matches(word, _FUZZY_KEYWORDS, n=1, cutoff=0.85)
+    match = difflib.get_close_matches(word, _FUZZY_KEYWORDS, n=1, cutoff=0.78)
     return match[0] if match else word
 
 
@@ -126,7 +131,7 @@ def detect_intent(text):
             return intent
 
     lowered = " ".join(tokens)
-    for intent in ("goodbye", "thanks", "greeting", "help", "location_info", "confirm", "ack"):
+    for intent in ("rain", "clothing", "temperature", "weather", "goodbye", "thanks", "greeting", "help", "location_info", "confirm", "ack"):
         if re.search(PHRASES[intent], lowered):
             return intent
 
@@ -173,6 +178,9 @@ STOP_WORDS = {
     "yes", "no", "nope", "yep", "yeah", "sure", "fine", "great", "nice", "sorry",
     "haha", "lol", "monday", "tuesday", "wednesday", "thursday", "friday",
     "saturday", "sunday", "time", "date", "tmrw", "tmr", "tomo", "2day", "2nite",
+    "gonna", "wanna", "feels", "feel", "outside", "more", "details", "detail",
+    "full", "complete", "again", "please", "pls", "plz", "plan", "planning",
+    "bring", "carry", "need", "safe", "walk", "walking", "drive", "driving",
 }
 
 

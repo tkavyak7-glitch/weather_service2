@@ -166,6 +166,21 @@ def _handle_with_responder(user_input, last_location, resp, is_te, skip_disambig
             intent = "weather"
             bare_place = True
         else:
+            # Ask for clarification on vague/unclear conversational inputs instead of rejecting outright
+            low = nlp_text.lower()
+            vague_cue = bool(re.search(r"\?|\b(?:there|outside|here|more|details?|about|check|tell|kya|ela|hege|eppadi)\b", low))
+            if vague_cue:
+                lang_code = "te" if is_te else (responses._LANG_OVERRIDE.get() or "en")
+                if last_location:
+                    place_short = (last_location.get("name") or last_location.get("full_name", "")).split(",")[0].strip()
+                    if lang_code == "te":
+                        return f"{place_short} కోసం మీరు ఏ సమాచారం తెలుసుకోవాలనుకుంటున్నారు — ఉష్ణోగ్రత, వర్షం, తేమ, లేదా గాలి?", last_location
+                    msg = f"What would you like to know about the weather in {place_short} — temperature, rain, humidity, or wind?"
+                    return (translator.from_english(msg, lang_code) if lang_code != "en" else msg), last_location
+                if lang_code == "te":
+                    return "దయచేసి నగరం లేదా గ్రామం పేరు మరియు మీరు తెలుసుకోవాలనుకునే వాతావరణ వివరాలు (వర్షం, ఉష్ణోగ్రత, తేమ) చెప్పండి.", last_location
+                msg = "Could you clarify which city or village and what weather detail you want (temperature, rain, humidity, or wind)?"
+                return (translator.from_english(msg, lang_code) if lang_code != "en" else msg), last_location
             return resp.unknown_reply(), last_location
 
     if bare_place:

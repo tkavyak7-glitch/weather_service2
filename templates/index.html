@@ -58,6 +58,21 @@
   .day .c { font-weight:600; font-size:12.5px; margin-bottom:2px; }
   .day .r { color:var(--muted); font-size:12px; margin-top:2px; }
   .status { padding:30px; text-align:center; color:var(--muted); }
+  .loc-prompt { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:10px;
+                padding:32px 18px; text-align:center; background:var(--chip); border:1px solid var(--line);
+                border-radius:16px; color:var(--text); }
+  .loc-hand { font-size:40px; line-height:1; display:inline-block; animation:loc-bounce 1s ease-in-out infinite; }
+  @keyframes loc-bounce {
+    0%, 100% { transform:translateY(0); }
+    50% { transform:translateY(-10px); }
+  }
+  .loc-prompt p { margin:0; font-size:15px; font-weight:600; max-width:340px; line-height:1.45; }
+  .loc-prompt small { color:var(--muted); font-size:13px; max-width:380px; line-height:1.5; }
+  @media (max-width: 600px) {
+    .loc-prompt { padding:24px 14px; }
+    .loc-hand { font-size:34px; }
+    .loc-prompt p { font-size:14px; }
+  }
 
   /* ---------- chat ---------- */
   .chat-head { padding:14px 16px; border-bottom:1px solid var(--line); display:flex; justify-content:space-between; align-items:center; }
@@ -339,6 +354,26 @@ async function loadDashboard(payload) {
   } catch (e) { dashMessage(networkErrorMessage()); return false; }
 }
 
+function showLocationPrompt() {
+  const box = el("div", "loc-prompt");
+  box.setAttribute("role", "status");
+  box.setAttribute("aria-live", "polite");
+  box.appendChild(el("div", "loc-hand", "👆"));
+  box.appendChild(el("p", "", "Tap Allow to get live weather at your location."));
+  box.appendChild(el("small", "", "Waiting for location permission… You can also search a city above anytime."));
+  $("dashBody").replaceChildren(box);
+}
+
+function showLocationDenied() {
+  const box = el("div", "loc-prompt");
+  box.setAttribute("role", "status");
+  box.appendChild(el("p", "", "Location access is turned off."));
+  box.appendChild(el("small", "",
+    "To enable it again: tap the lock/info icon next to the address bar → Site settings → Location → Allow, then tap 'My location'. " +
+    "You can also search any village or city in the box above."));
+  $("dashBody").replaceChildren(box);
+}
+
 function useMyLocation(announce, userTriggered = false) {
   if (!navigator.geolocation) {
     if (!current || userTriggered) dashMessage("This browser can't share location. Search a city instead.");
@@ -346,9 +381,9 @@ function useMyLocation(announce, userTriggered = false) {
   }
   if (userTriggered) {
     $("city").value = "";
-    dashMessage("Finding your current location…");
+    showLocationPrompt();
   } else if (!current) {
-    dashMessage("Finding the weather at your location…");
+    showLocationPrompt();
   }
   navigator.geolocation.getCurrentPosition(async pos => {
     const ok = await loadDashboard({
@@ -358,9 +393,12 @@ function useMyLocation(announce, userTriggered = false) {
     });
     if (ok && announce) addMessage(`I'm showing the weather for ${current.place} on the left. Ask me about rain, clothes, wind or other days!`, "bot");
   }, err => {
+    if (err && err.code === 1) {
+      if (userTriggered || !current) showLocationDenied();
+      return;
+    }
     let msg = "Couldn't get your location right now. Please try again or search a city above.";
-    if (err && err.code === 1) msg = "Location permission is blocked. Allow location access in your browser settings, or search a city above.";
-    else if (err && err.code === 2) msg = "Location is unavailable right now. Check your device GPS/network, or search a city above.";
+    if (err && err.code === 2) msg = "Location is unavailable right now. Check your device GPS/network, or search a city above.";
     else if (err && err.code === 3) msg = "Location request timed out. Tap 'My location' to try again, or search a city above.";
     if (userTriggered || !current) dashMessage(msg);
   },
